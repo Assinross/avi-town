@@ -65,7 +65,7 @@ const REASONS: Record<ReasonCode, string> = {
   not_yours: 'Чужая земля - сначала займи этот участок',
   need_card: 'Это здание прилетает картой с грузового рейса',
   no_orders: 'Приказ этого рейса уже отдан',
-  not_adjacent: 'Участок не граничит с твоей землёй',
+  not_adjacent: 'К участку нет прохода с твоей земли',
   hand_full: `В руке уже ${COLONY.handLimit} карт - сбрось лишнюю`,
   policy_full: `Действуют ${COLONY.policyLimit} закона - отмени один справа от руки`,
   weak_squad: 'Отряд слабее гарнизона - нужны десантники',
@@ -755,8 +755,8 @@ function describe(c: Cell): TileCard {
   const at = tileAt(world, c.x, c.y)!;
   if (at.object === 'zone' && usesLots(at) && at.root >= 0) c = { x: at.root % world.size, y: Math.floor(at.root / world.size) };
   const t = tileAt(world, c.x, c.y)!;
-  const lines = [`${terrainName(t.terrain)} · ${world.colony ? `участок ${sectorCode(world, sectorAt(world, c.x, c.y))}` : `[${c.x}, ${c.y}]`}`];
-  if (!ownLand(world, c.x, c.y)) lines.push('Не твоя земля: строить здесь нельзя');
+  const lines = [`${terrainName(t.terrain)} · ${world.colony ? sectorAt(world, c.x, c.y) < 0 ? 'горы, пройти нельзя' : `участок ${sectorCode(world, sectorAt(world, c.x, c.y))}` : `[${c.x}, ${c.y}]`}`];
+  if (!ownLand(world, c.x, c.y) && sectorAt(world, c.x, c.y) >= 0) lines.push('Не твоя земля: строить здесь нельзя');
   let title = objectName(t) || terrainName(t.terrain);
   let progress: number | undefined;
   let recoveryUpgrade: TileCard['recoveryUpgrade'];

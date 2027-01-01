@@ -1,6 +1,7 @@
 // Экран борьбы за землю: карта участков и приказ рейса, груз на выбор, рука, законы, итог партии.
 import { signal } from '@preact/signals';
 import { CARD_BY_ID, COLONY } from '@avi/data';
+import { landAt } from '@avi/sim';
 import { advice, type AdviceGo } from './advice';
 import type { ColonyCommand } from '@avi/sim';
 import { card as tileCard, drawer, flightLeft, hud, tool } from './store';
@@ -94,7 +95,7 @@ function PlanLine({ v, actions }: { v: ColonyView; actions: ColonyActions }) {
 function SectorInfo({ s, v, actions }: { s: SectorView; v: ColonyView; actions: ColonyActions }) {
   const def = COLONY.sectors[s.kind];
   const h = hud.value!;
-  const why = v.offer ? 'Сначала разбери груз' : !s.reachable ? 'Не граничит с твоей землёй' : v.orders < 1 ? 'Приказ этого рейса уже отдан' : null;
+  const why = v.offer ? 'Сначала разбери груз' : !s.reachable ? 'Нет прохода с твоей земли' : v.orders < 1 ? 'Приказ этого рейса уже отдан' : null;
   const squadWhy = v.squad < s.garrison ? `Отряд ${v.squad}, гарнизон ${s.garrison}` : null;
   const price = s.owner === 'none' ? v.claimCost : COLONY.assault.money;
   const poor = h.money < price ? 'Не хватает денег' : null;
@@ -102,6 +103,7 @@ function SectorInfo({ s, v, actions }: { s: SectorView; v: ColonyView; actions: 
     <div class="sinfo">
       <b>{s.code} · {def.icon} {def.name}</b>
       <span class="muted">{def.bonus}</span>
+      <span class="muted">Проходы: {s.passes.join(', ')}{s.gorge ? ` · теснина, защита +${COLONY.defense.gorge}` : ''}</span>
       {s.owner === 'human' && <>
         <span>Защита {s.defense}: {s.parts.map(([n, x]) => `${n} ${x}`).join(', ')}</span>
         {s.idle.map((x) => <span class="warn">{x}</span>)}
@@ -117,7 +119,58 @@ function SectorInfo({ s, v, actions }: { s: SectorView; v: ColonyView; actions: 
 
 const CARD_NAMES: Record<string, string> = Object.fromEntries(Object.values(CARD_BY_ID).map((c) => [c.id, c.name]));
 
-/** Левая панель: счёт, ход соперника, карта 4x4 и действие с выбранным участком. */
+/** Контур каждого участка одной строкой для SVG; считается один раз на карту. */
+let drawn: { land: string; paths: string[]; borders: string } | null = null;
+function landPaths(land: string, size: number) {
+  if (drawn?.land === land) return drawn;
+  const paths: string[] = Array(16).fill('');
+  for (let y = 0; y < size; y++) for (let x = 0; x < size;) {
+    const s = landAt(land, y * size + x);
+    let end = x + 1;
+    while (end < size && landAt(land, y * size + end) === s) end++;
+    // Запас 0.05 закрывает волосяные щели между строками
+    if (s >= 0) paths[s] += `M${x} ${y}h${end - x}v1.05h${x - end}z`;
+    x = end;
+  }
+  // Границы земель, между которыми нет гор: здесь открытый проход
+  let borders = '';
+  for (let i = 0; i < land.length; i++) {
+    const x = i % size, y = Math.floor(i / size), s = landAt(land, i);
+    const other = (n: number) => s >= 0 && landAt(land, n) >= 0 && landAt(land, n) !== s;
+    if (x < size - 1 && other(i + 1)) borders += `M${x + 1} ${y}v1`;
+    if (y < size - 1 && other(i + size)) borders += `M${x} ${y + 1}h1`;
+  }
+  drawn = { land, paths, borders };
+  return drawn;
+}
+
+/** Карта участков: настоящая форма земли, между участками - горы и проходы. */
+function LandMap({ v, actions }: { v: ColonyView; actions: ColonyActions }) {
+  const { paths, borders } = landPaths(v.land, v.size);
+  const pick = (i: number) => { picked.value = picked.value === i ? null : i; actions.focusSector(i); };
+  const order = [...v.sectors].sort((a, b) => Number(picked.value === a.index) - Number(picked.value === b.index));
+  return (
+    <svg class="landmap" viewBox={`0 0 ${v.size} ${v.size}`}>
+      {order.map((s) => {
+        const at = v.centers[s.index], x = (at % v.size) + 0.5, y = Math.floor(at / v.size) + 0.5;
+        const def = COLONY.sectors[s.kind];
+        return (
+          <g key={s.index} role="button" tabIndex={0} aria-label={`${s.code}: ${def.name}`}
+            class={`land ${s.owner} ${v.orders && s.owner !== 'human' && s.reachable ? 'can' : ''} ${picked.value === s.index ? 'sel' : ''} ${v.plan?.target === s.index ? `aim ${v.plan.kind}` : ''} ${s.owner === 'human' && s.hp < s.maxHp ? 'hurt' : ''}`}
+            onClick={() => pick(s.index)} onKeyDown={(e) => { if (e.key === 'Enter') pick(s.index); }}>
+            <title>{`${s.code}: ${def.name}. ${def.bonus}`}</title>
+            <path d={paths[s.index]} />
+            <text x={x} y={y}>{def.icon}{def.worth ? '★' : ''}</text>
+            <text class="num" x={x} y={y + 4.6}>{s.owner === 'human' ? `🛡${s.defense}` : s.owner === 'alien' ? `⚔${s.garrison}` : s.code}</text>
+          </g>
+        );
+      })}
+      <path class="borders" d={borders} />
+    </svg>
+  );
+}
+
+/** Левая панель: счёт, ход соперника, карта участков и действие с выбранным участком. */
 export function ColonyPanel({ actions }: { actions: ColonyActions }) {
   const v = hud.value?.colony;
   if (!v) return null;
@@ -126,7 +179,7 @@ export function ColonyPanel({ actions }: { actions: ColonyActions }) {
     <div class="panel colony">
       <div class="colony-head">
         <button class="fold" onClick={() => (folded.value = !folded.value)} title={folded.value ? 'Показать карту участков' : 'Свернуть карту участков'}>{folded.value ? '▸' : '▾'} Рейс {v.flight}/{COLONY.flights}</button>
-        <span title={`${COLONY.winSectors} участков - победа сразу. После последнего рейса побеждает тот, у кого больше`}>🧑‍🚀 {v.mine} : {v.theirs} 👾</span>
+        <span title={`Счёт земли: участок - 1, ценный со звездой - 2. ${COLONY.winScore} - победа сразу. После последнего рейса побеждает тот, у кого больше`}>🧑‍🚀 {v.mine} : {v.theirs} 👾</span>
         <span title="Сила отряда: нужна не меньше гарнизона для штурма">🪖 {v.squad}</span>
         <span title={`Данные: ${COLONY.upgradeData} - улучшить карту в руке, ${COLONY.rerollData} - новый набор груза`}>🧬 {v.data}</span>
       </div>
@@ -134,18 +187,9 @@ export function ColonyPanel({ actions }: { actions: ColonyActions }) {
       <PlanLine v={v} actions={actions} />
       <Advice v={v} actions={actions} />
       {!folded.value && <>
-      <div class="sgrid">
-        {v.sectors.map((s) => (
-          <button key={s.index} class={`scell ${s.owner} ${v.orders && s.owner !== 'human' && s.reachable ? 'can' : ''} ${picked.value === s.index ? 'sel' : ''} ${v.plan?.target === s.index ? `aim ${v.plan.kind}` : ''} ${s.owner === 'human' && s.hp < s.maxHp ? 'hurt' : ''}`}
-            title={`${s.code}: ${COLONY.sectors[s.kind].name}. ${COLONY.sectors[s.kind].bonus}`}
-            onClick={() => { picked.value = picked.value === s.index ? null : s.index; actions.focusSector(s.index); }}>
-            <span>{COLONY.sectors[s.kind].icon}</span>
-            <small>{s.owner === 'human' ? `🛡️${s.defense}` : s.owner === 'alien' ? `⚔️${s.garrison}` : s.code}</small>
-          </button>
-        ))}
-      </div>
+      <LandMap v={v} actions={actions} />
       {sel ? <SectorInfo s={sel} v={v} actions={actions} />
-        : <span class={v.orders ? 'order-left' : 'muted'}>{v.orders ? `Приказов: ${v.orders}. Нажми участок с пунктиром, он граничит с твоим: свободный можно занять, зелёный - взять штурмом` : `Приказ отдан. Новый рейс через ${v.days} дн.`}</span>}
+        : <span class={v.orders ? 'order-left' : 'muted'}>{v.orders ? `Приказов: ${v.orders}. Нажми светлый участок, к нему есть проход: свободный можно занять, зелёный - взять штурмом` : `Приказ отдан. Новый рейс через ${v.days} дн.`}</span>}
       <span class="muted">Земля: +{fmt(v.landIncome)} ¢ в день, содержание {fmt(v.landUpkeep)} ¢</span>
       </>}
     </div>
@@ -205,7 +249,7 @@ export function ColonyOffer({ actions }: { actions: ColonyActions }) {
     <div class="offer-wrap">
       <div class="panel offer">
         <h2>📦 Рейс {v.flight} из {COLONY.flights}: возьми одну карту</h2>
-        {v.flight === 1 && <p>Цель - занять больше земли, чем пришельцы. Каждый участок даёт бонус и добавляет в колоду свои карты. База уже стоит: дальше веди по подсказкам 💡 слева.</p>}
+        {v.flight === 1 && <p>Цель - занять больше земли, чем пришельцы. Участки со звездой ★ идут за два. Ходить и бить можно только через проходы в горах. Каждый участок даёт бонус и добавляет в колоду свои карты. База уже стоит: дальше веди по подсказкам 💡 слева.</p>}
         {v.report && v.report.flight === v.flight - 1 && v.report.lines.map((l) => <p class="news">{l}</p>)}
         <PlanLine v={v} actions={{ ...actions, focusSector: (i) => { offerHidden.value = true; actions.focusSector(i); } }} />
         <div class="offer-cards">

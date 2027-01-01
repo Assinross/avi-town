@@ -3,6 +3,7 @@ export * from './world';
 export * from './campaign';
 export * from './colony';
 export * from './night';
+export * from './land';
 export * from './invasion';
 export * from './military';
 export * from './scenario';

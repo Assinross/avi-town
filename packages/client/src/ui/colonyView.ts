@@ -2,8 +2,8 @@
 import { CARD_BY_ID, COLONY, type CardDef, type SectorKind } from '@avi/data';
 import {
   BATTLE_TICKS, battleBonus, battleCharge, battleCost, type Battle,
-  cardCost, cardText, claimCost, colonyMods, countSectors, daysToFlight, garrison, idleDefense, landUpkeep, mergeTwin, mobilizeCost,
-  reachable, sectorCode, sectorDefense, type AlienPlan, type ColonyCard, type ColonyReport, type ColonyState, type SectorOwner, type World,
+  cardCost, cardText, claimCost, colonyMods, daysToFlight, garrison, idleDefense, isGorge, landScore, landUpkeep, mergeTwin, mobilizeCost,
+  reachable, sectorCode, sectorDefense, sectorNeighbors, type AlienPlan, type ColonyCard, type ColonyReport, type ColonyState, type SectorOwner, type World,
 } from '@avi/sim';
 
 export interface CardView { uid: number; id: string; plus: boolean; name: string; icon: string; kind: CardDef['kind']; text: string; money: number; metal: number; affordable: boolean; twin: boolean }
@@ -11,10 +11,14 @@ export interface SectorView {
   index: number; code: string; kind: SectorKind; owner: SectorOwner; hp: number; maxHp: number;
   /** Почему батареи и радар участка пока не защищают. */
   idle: string[];
+  /** Куда ведут проходы и теснина ли это. */
+  passes: string[]; gorge: boolean;
   reachable: boolean; defense: number; parts: [string, number][]; garrison: number;
 }
 export interface ColonyView {
   flight: number; days: number; mine: number; theirs: number; orders: number; squad: number; data: number;
+  /** Форма участков: меняется только с новой партией. */
+  land: string; centers: number[]; size: number;
   sectors: SectorView[]; plan: (AlienPlan & { code: string }) | null;
   offer: CardView[] | null; hand: CardView[]; policies: CardView[];
   deck: { draw: number; discard: number };
@@ -56,12 +60,14 @@ export function colonyView(w: World): ColonyView | null {
   if (!c) return null;
   const cards = (list: ColonyCard[]) => list.map((x) => cardView(w, x));
   return {
-    flight: c.flight, days: daysToFlight(w), mine: countSectors(c, 'human'), theirs: countSectors(c, 'alien'),
+    flight: c.flight, days: daysToFlight(w), mine: landScore(c, 'human'), theirs: landScore(c, 'alien'),
+    land: c.land, centers: c.centers, size: w.size,
     orders: c.orders, squad: c.squad, data: c.data,
     sectors: c.sectors.map((s, i) => {
       const d = s.owner === 'human' ? sectorDefense(w, i) : { total: 0, parts: [] as [string, number][] };
       return {
         index: i, code: sectorCode(w, i), kind: s.kind, owner: s.owner, hp: s.hp, maxHp: s.kind === 'home' ? COLONY.homeHp : COLONY.sectorHp,
+        passes: sectorNeighbors(w, i).map((n) => sectorCode(w, n)), gorge: isGorge(w, i),
         reachable: reachable(w, i), defense: d.total, parts: d.parts,
         idle: s.owner === 'human' ? idleDefense(w, i).map((b) => `${CARD_BY_ID[b.def].name}: ${b.build ? `достроят через ${b.build} дн., нужен ток` : 'нет тока'} - соедини дорогой с электростанцией`) : [], garrison: s.owner === 'alien' ? garrison(w, i) : 0,
       };

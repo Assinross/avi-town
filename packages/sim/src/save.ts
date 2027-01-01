@@ -10,6 +10,7 @@ import { migratedCampaign } from './campaign';
 import { newInvasion } from './invasion';
 import { newMilitary } from './military';
 import { clampTax } from './economy';
+import { squareLand } from './land';
 import { normalizeRecovery } from './recovery';
 import { normalizeOccupiedHomes } from './occupation';
 import { RAID_FIRST_DAY, SAVE_VERSION, emptyStats, newBudget, type World } from './world';
@@ -192,6 +193,8 @@ const MIGRATIONS: Record<number, (w: Raw) => Raw> = { 2: migrate2to3, 3: migrate
   },
   // Ночной бой в партии за планету.
   26: (w: Raw) => ({ ...w, colony: w.colony ? { ...w.colony, battle: null, gloom: 0 } : null }),
+  // Участки своей формы: старая партия доигрывается на квадратах.
+  27: (w: Raw) => ({ ...w, colony: w.colony ? { ...w.colony, ...squareLand(w.size) } : null }),
   24: (w: Raw) => { for (const t of w.tiles) t.road = 0; return w; },
 };
 

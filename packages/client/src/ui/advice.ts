@@ -38,8 +38,13 @@ export function advice(v: ColonyView, h: AdviceCity): { text: string; go?: Advic
   if (v.orders > 0) {
     const weak = v.sectors.find((x) => x.owner === 'alien' && x.reachable && x.garrison <= v.squad);
     if (weak && h.money >= COLONY.assault.money) return { text: `Отряд сильнее гарнизона: возьми ${weak.code} штурмом`, go: 'map' };
-    const free = v.sectors.some((x) => x.owner === 'none' && x.reachable);
-    if (free && h.money >= v.claimCost + RESERVE) return { text: 'Отдай приказ рейса: займи соседний участок. Улица к нему проложится сама', go: 'map' };
+    // Сначала опередить пришельцев, затем ценная земля
+    const worth = (x: ColonyView['sectors'][number]) => (v.plan?.target === x.index ? 2 : 0) + (COLONY.sectors[x.kind].worth ?? 1);
+    const free = v.sectors.filter((x) => x.owner === 'none' && x.reachable).sort((a, b) => worth(b) - worth(a))[0];
+    if (free && h.money >= v.claimCost + RESERVE) {
+      const why = v.plan?.target === free.index ? ': пришельцы потеряют ход' : COLONY.sectors[free.kind].worth ? ': он идёт в счёт за два' : '';
+      return { text: `Отдай приказ рейса: займи ${free.code}${why}. Улица к нему проложится сама`, go: 'map' };
+    }
   }
   const play = v.hand.find((c) => c.affordable && (c.kind === 'policy' ? v.policies.length < COLONY.policyLimit
     : c.kind === 'order' ? !['shield', 'decoy', 'loan'].includes(c.id) && !(c.id === 'scouts' && v.orders > 0) : false));

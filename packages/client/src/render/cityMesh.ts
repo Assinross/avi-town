@@ -45,6 +45,7 @@ export function buildChunkGeometry(w: World, x0: number, y0: number, n: number, 
       if (skip?.(t)) continue;
       const top = t.terrain === 'water' ? WATER_TOP : 0;
       g.box(cx, -0.6, cz, 1, 0.6 + top, 1, PALETTE.dirtSide, 0, groundColor(t, !!w.civic, w.colony ? lunarColor(w, t, x, y) : null));
+      if (w.colony && sectorAt(w, x, y) < 0) { addPeak(g, t.variant, cx, cz); continue; }
       addTerrainDetail(g, t, cx, cz);
       if (w.colony && t.object === 'none' && t.terrain === 'wasteland' && t.variant % 19 === 0) addCrater(g, t.variant, cx, cz);
       addObject(g, w, t, x, y, cx, cz, map);
@@ -76,16 +77,14 @@ export function buildChunkGeometry(w: World, x0: number, y0: number, n: number, 
 const LUNAR: Partial<Record<Tile['terrain'], number>> = { wasteland: 0xa09e9b, soil: 0x8f8a74, rock: 0x85827f, water: 0xa8d4e6 };
 /** Оттенок пыли по виду участка: землю видно без подписи. */
 const SECTOR_DUST: Record<SectorKind, number> = {
-  home: 0xa8aaae, nest: 0x8b9676, plain: 0xa3a09a, ice: 0xb6cbd8, ore: 0xa07c68, sun: 0xc6b98d, crater: 0x74757c, signal: 0x9b90b4,
+  home: 0xa8aaae, nest: 0x8b9676, plain: 0xa3a09a, ice: 0xb6cbd8, ore: 0xa07c68, sun: 0xc6b98d, crater: 0x74757c, signal: 0x9b90b4, helium: 0x7db3ad,
 };
 
 function lunarColor(w: World, t: Tile, x: number, y: number): number | null {
   const base = LUNAR[t.terrain];
   if (!base || t.terrain === 'water') return base ?? null;
-  // Край участка волнистый: соседние земли заходят друг в друга, а не режутся по линейке
-  const sx = Math.min(w.size - 1, Math.max(0, Math.round(x + 1.7 * Math.sin(y * 0.8 + x * 0.25))));
-  const sy = Math.min(w.size - 1, Math.max(0, Math.round(y + 1.7 * Math.sin(x * 0.7 + 1.3))));
-  const dust = SECTOR_DUST[w.colony!.sectors[sectorAt(w, sx, sy)].kind];
+  const sector = sectorAt(w, x, y);
+  const dust = sector < 0 ? 0x6f6d70 : SECTOR_DUST[w.colony!.sectors[sector].kind];
   const shade = (0.985 + 0.03 * rnd(t.variant, 40)) * (t.terrain === 'rock' ? 0.84 : 1);
   const mix = t.terrain === 'soil' ? 0.55 : 0;
   const part = (k: number) => Math.min(255, Math.round((((dust >> k) & 255) * (1 - mix) + ((base >> k) & 255) * mix) * shade));
@@ -128,6 +127,14 @@ function addTerrainDetail(g: GeoBuilder, t: Tile, cx: number, cz: number) {
       g.box(cx + (rnd(t.variant, i + 20) - 0.5) * 0.6, 0, cz + (rnd(t.variant, i + 30) - 0.5) * 0.6, s, s * 0.8, s, pick(PALETTE.boulder, i + t.variant), rnd(t.variant, i) * 3);
     }
   }
+}
+
+/** Клетка гор: скала с соседними сливается в хребет. */
+function addPeak(g: GeoBuilder, v: number, cx: number, cz: number) {
+  const h = 0.55 + rnd(v, 60) * 0.95;
+  const at = (dx: number, dz: number, rot: number) => new THREE.Matrix4().makeRotationY(rot).setPosition(cx + dx, 0, cz + dz);
+  g.cylinder(at((rnd(v, 61) - 0.5) * 0.3, (rnd(v, 62) - 0.5) * 0.3, rnd(v, 63) * 3), 0.72, h, pick([0x7d7b7f, 0x88868a, 0x737176], v), 6, 0xc9c6c2, 0.12);
+  g.cylinder(at((rnd(v, 64) - 0.5) * 0.8, (rnd(v, 65) - 0.5) * 0.8, rnd(v, 66) * 3), 0.42, h * 0.5, 0x6b696e, 5, 0x918e90, 0.08);
 }
 
 /** Мелкий кратер: пологий вал и тёмное дно. */

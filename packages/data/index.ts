@@ -253,7 +253,7 @@ export interface WastelandDef {
 }
 
 /** Участок планеты: вид земли решает бонус и какие карты он добавит в колоду. */
-export type SectorKind = 'home' | 'nest' | 'plain' | 'ice' | 'ore' | 'sun' | 'crater' | 'signal';
+export type SectorKind = 'home' | 'nest' | 'plain' | 'ice' | 'ore' | 'sun' | 'crater' | 'signal' | 'helium';
 
 /** Постоянные поправки от законов и земли; суммируются. */
 export interface ColonyMods {
@@ -280,7 +280,7 @@ export interface CardDef {
 }
 
 export const COLONY = colonyJson as Omit<typeof colonyJson, 'sectors' | 'sectorMods' | 'defense'> & {
-  sectors: Record<SectorKind, { name: string; icon: string; bonus: string; cards: string[]; count?: number }>;
+  sectors: Record<SectorKind, { name: string; icon: string; bonus: string; cards: string[]; count?: number; worth?: number }>;
   sectorMods: Partial<Record<SectorKind, ColonyMods>>;
   defense: Record<string, number>;
 };

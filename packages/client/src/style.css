@@ -892,19 +892,6 @@ button.danger { border-color: var(--danger); color: #fff; box-shadow: 0 0 10px r
 .plan.ok { border-color: #7ec850; background: rgba(50, 110, 50, 0.25); }
 .plan > button { padding: 3px 6px; font-size: 12px; font-weight: 400; text-align: left; white-space: normal; }
 .plan > button:first-child { padding: 0; background: none; border: none; }
-.sgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-.scell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; height: 46px; padding: 2px; border-width: 2px; font-size: 16px; }
-.scell small { font-size: 11px; font-variant-numeric: tabular-nums; }
-.scell.human { background: #14507a; border-color: var(--cyan); }
-.scell.alien { background: #3d5614; border-color: #9be23c; }
-.scell.none { background: rgba(255, 255, 255, 0.07); }
-.scell.can { border-style: dashed; border-color: var(--cyan); }
-.scell.hurt { background: #6b4a1a; }
-.scell.aim { animation: aim 1.2s ease-in-out infinite; }
-.scell.aim.strike { --aim: var(--danger); }
-.scell.aim.expand { --aim: #9be23c; }
-.scell.sel { outline: 2px solid #fff; outline-offset: 1px; }
-@keyframes aim { 50% { box-shadow: 0 0 0 3px var(--aim); } }
 .sinfo { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.35; }
 .order-left { color: var(--money); font-weight: 600; font-size: 12px; }
 .colony-hand { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 8px; pointer-events: none; }
@@ -943,12 +930,10 @@ button.danger { border-color: var(--danger); color: #fff; box-shadow: 0 0 10px r
 .offer-back { border-color: var(--money); color: var(--money); }
 @media (max-width: 700px) {
   .panel.colony { width: auto; align-self: stretch; margin: 0 8px; }
-  .scell { height: 34px; flex-direction: row; font-size: 13px; }
   .offer-cards { grid-template-columns: 1fr; }
   .ocard { padding: 8px; gap: 4px; }
   .hcard { width: 88px; min-width: 88px; min-height: 66px; font-size: 11px; }
 }
-@media (prefers-reduced-motion: reduce) { .scell.aim { animation: none; box-shadow: 0 0 0 3px var(--aim); } }
 .hcard.twin { box-shadow: 0 0 0 2px var(--money); }
 /* Ночной бой: панель сверху, карта остаётся открытой для нажатий */
 .battle-ready { place-items: end center; background: none; }
@@ -975,3 +960,23 @@ button.danger { border-color: var(--danger); color: #fff; box-shadow: 0 0 10px r
 .advice { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--money); border-radius: 6px; font-size: 12px; line-height: 1.35; }
 .advice span { flex: 1; }
 .advice button { flex: none; padding: 5px 8px; font-size: 12px; }
+/* Карта участков: настоящая форма земли */
+.landmap { display: block; width: 100%; max-width: 270px; margin: 0 auto; border-radius: 6px; background: #4b4a50; user-select: none; }
+.land { cursor: pointer; outline: none; }
+.land path { fill: #2c3a4c; }
+.land.can path { fill: #50708f; }
+.land.human path { fill: #1d6ea6; }
+.land.alien path { fill: #4f6f1b; }
+.land.alien.can path { fill: #76a32a; }
+.land.hurt path { fill: #8a5d1f; }
+.land:hover path { filter: brightness(1.2); }
+.land.sel path, .land:focus-visible path { stroke: #fff; stroke-width: 1.2; paint-order: stroke; }
+.land.aim path { animation: land-aim 1.2s ease-in-out infinite; }
+.land.aim.strike path { --aim: #d8443c; }
+.land.aim.expand path { --aim: #9be23c; }
+@keyframes land-aim { 50% { fill: var(--aim); } }
+@media (prefers-reduced-motion: reduce) { .land.aim path { animation: none; fill: var(--aim); } }
+.land text { fill: #fff; font-size: 5.4px; text-anchor: middle; pointer-events: none; }
+.land .num { font-size: 4.2px; font-weight: 700; }
+@media (max-width: 700px) { .landmap { max-width: 210px; } }
+.landmap .borders { fill: none; stroke: rgba(235, 242, 250, 0.75); stroke-width: 0.5; stroke-dasharray: 1 0.6; pointer-events: none; }

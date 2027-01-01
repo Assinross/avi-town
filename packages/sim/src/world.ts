@@ -523,7 +523,7 @@ export interface World {
   fx: Fx[];
 }
 
-export const SAVE_VERSION = 27;
+export const SAVE_VERSION = 28;
 
 /** Первый налёт - примерно через год (330-390 день): год на развитие города и накопление на первую ПВО. */
 export const RAID_FIRST_DAY = 330;

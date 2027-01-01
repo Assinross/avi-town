@@ -2,7 +2,8 @@
   "sectorSize": 16,
   "daysPerFlight": 5,
   "flights": 16,
-  "winSectors": 9,
+  "winScore": 10,
+  "relief": { "closed": 0.2, "wide": 25, "gorge": 2, "minCells": 95 },
   "startMoney": 6500,
   "startMetal": 80,
   "startSquad": 2,
@@ -16,25 +17,26 @@
   "offerSize": 3,
   "upgradeData": 2,
   "rerollData": 1,
-  "claim": { "base": 900, "perSector": 500 },
+  "claim": { "base": 900, "perSector": 700 },
   "assault": { "money": 1200, "squadLoss": 1 },
-  "landUpkeep": 4,
+  "landUpkeep": 8,
   "debt": { "limit": 2000, "weeks": 2 },
   "sectorHp": 2,
   "homeHp": 3,
-  "defense": { "base": 1, "home": 2, "radar": 1, "aa_avalanche": 3, "aa_phoenix": 4, "aa_laser": 6 },
+  "defense": { "base": 1, "gorge": 1, "home": 2, "radar": 1, "aa_avalanche": 3, "aa_phoenix": 4, "aa_laser": 6 },
   "mobilize": { "base": 250, "step": 200, "max": 4 },
-  "alien": { "strikeFrom": 3, "everyFlightFrom": 10, "power": 2, "powerPerFlight": 0.5, "garrison": 2, "garrisonPerFlight": 0.3, "homeGarrison": 4, "damage": 3 },
+  "alien": { "strikeFrom": 3, "everyFlightFrom": 10, "power": 2, "powerPerFlight": 0.45, "garrison": 2, "garrisonPerFlight": 0.3, "homeGarrison": 4, "damage": 3 },
   "repel": { "money": 600, "data": 1 },
   "sectors": {
     "home": { "name": "Космопорт", "icon": "🚀", "bonus": "Защита +2, насосные дают больше воды. Потеря космопорта - конец партии", "cards": [] },
     "nest": { "name": "Гнездо", "icon": "👾", "bonus": "Главная база пришельцев, сильный гарнизон", "cards": [] },
-    "plain": { "name": "Равнина", "icon": "🟫", "bonus": "+40 ¢ в день", "cards": ["homestead", "school"], "count": 4 },
+    "plain": { "name": "Равнина", "icon": "🟫", "bonus": "+40 ¢ в день", "cards": ["homestead", "school"], "count": 3 },
     "ice": { "name": "Лёд", "icon": "🧊", "bonus": "+15 еды в день, насосные дают на 25% больше", "cards": ["hydroponics", "ice_export"], "count": 3 },
     "ore": { "name": "Руда", "icon": "⛏", "bonus": "+5 металла в день", "cards": ["mine", "ore_cartel"], "count": 2 },
     "sun": { "name": "Гребень света", "icon": "☀", "bonus": "Электростанции дают на 25% больше", "cards": ["aa_laser", "solar_grid"], "count": 2 },
     "crater": { "name": "Кратер", "icon": "🌑", "bonus": "Защита участка +2", "cards": ["aa_phoenix", "fortress"], "count": 2 },
-    "signal": { "name": "Древний сигнал", "icon": "📶", "bonus": "+1 к данным за рейс", "cards": ["lab", "decoder"], "count": 1 }
+    "signal": { "name": "Древний сигнал", "icon": "📶", "bonus": "+1 к данным за рейс. Ценная земля: идёт в счёт за два участка", "cards": ["lab", "decoder"], "worth": 2 },
+    "helium": { "name": "Гелиевое море", "icon": "💎", "bonus": "+150 ¢ в день. Ценная земля: идёт в счёт за два участка", "cards": ["grant", "trade"], "worth": 2 }
   },
   "sectorMods": {
     "home": { "waterPct": 150 },
@@ -42,7 +44,8 @@
     "ice": { "food": 15, "waterPct": 25 },
     "ore": { "metal": 5 },
     "sun": { "powerPct": 25 },
-    "signal": { "data": 1 }
+    "signal": { "data": 1 },
+    "helium": { "money": 150 }
   },
   "startDeck": ["aa_avalanche", "aa_avalanche", "troops", "troops", "grant", "grant", "radar", "clinic", "school", "lab", "shield", "scouts", "frontier", "war_economy", "compact", "trade", "loan", "decoy"]
 }

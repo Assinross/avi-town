@@ -4,6 +4,7 @@
 
 import { primeNetworks } from './city';
 import { BUILDING_BY_ID, CARD_BY_ID, COLONY, type CardDef, type ColonyMods, type SectorKind } from '@avi/data';
+import { landAt, landInfo, makeLand } from './land';
 import { releaseLot } from './lots';
 import { battleBonus, battleCost, createBattle, toggleBlock, type Battle } from './night';
 import { nextInt } from './rng';
@@ -21,6 +22,9 @@ export interface ColonyReport { flight: number; lines: string[] }
 
 export interface ColonyState {
   flight: number;
+  /** Чья каждая клетка и где середина участка (land.ts). */
+  land: string;
+  centers: number[];
   sectors: Sector[];
   draw: ColonyCard[];
   discard: ColonyCard[];
@@ -70,24 +74,22 @@ export type ColonyCommand =
 /** Срок стройки: на Луне модули приходят готовыми, собирать быстрее. */
 export const buildDaysOf = (w: { colony: unknown }, def: { buildDays: number }) => (w.colony ? Math.ceil((def.buildDays * C.buildPct) / 100) : def.buildDays);
 export const sectorsPerRow = (w: World) => Math.floor(w.size / S);
+/** Участок клетки; -1 - горы между участками. */
 export function sectorAt(w: World, x: number, y: number): number {
-  return Math.floor(y / S) * sectorsPerRow(w) + Math.floor(x / S);
+  return w.colony ? landAt(w.colony.land, y * w.size + x) : -1;
 }
-/** Центр участка в клетках. */
+/** Самое просторное место участка: улица, камера и купол. */
 export function sectorCenter(w: World, i: number): { x: number; y: number } {
-  const n = sectorsPerRow(w);
-  return { x: (i % n) * S + S / 2, y: Math.floor(i / n) * S + S / 2 };
+  const at = w.colony!.centers[i];
+  return { x: at % w.size, y: Math.floor(at / w.size) };
 }
 /** Короткое имя участка: буква столбца и номер ряда. */
 export const sectorCode = (w: World, i: number) => 'АБВГ'[i % sectorsPerRow(w)] + (Math.floor(i / sectorsPerRow(w)) + 1);
 
-export function sectorNeighbors(w: World, i: number): number[] {
-  const n = sectorsPerRow(w), x = i % n, y = Math.floor(i / n);
-  return [[1, 0], [-1, 0], [0, 1], [0, -1]]
-    .map(([dx, dy]) => [x + dx, y + dy])
-    .filter(([a, b]) => a >= 0 && b >= 0 && a < n && b < n)
-    .map(([a, b]) => b * n + a);
-}
+/** Соседи через проход: горы землю разделяют. */
+export const sectorNeighbors = (w: World, i: number): number[] => landInfo(w.colony!.land, w.size).neighbors[i];
+/** Теснина: мало проходов, участок легче держать. */
+export const isGorge = (w: World, i: number) => sectorNeighbors(w, i).length <= C.relief.gorge;
 
 /** Строить можно только на своей земле; вне режима колонии ограничения нет. */
 export function ownLand(w: World, x: number, y: number): boolean {
@@ -95,6 +97,8 @@ export function ownLand(w: World, x: number, y: number): boolean {
 }
 
 export const countSectors = (c: ColonyState, owner: SectorOwner) => c.sectors.filter((s) => s.owner === owner).length;
+/** Счёт борьбы: ценная земля идёт за два участка. */
+export const landScore = (c: ColonyState, owner: SectorOwner) => c.sectors.reduce((a, s) => a + (s.owner === owner ? C.sectors[s.kind].worth ?? 1 : 0), 0);
 
 // --- Поправки ------------------------------------------------------------------------------------
 
@@ -161,6 +165,7 @@ export function sectorDefense(w: World, i: number): { total: number; parts: [str
   const parts: [string, number][] = [['Основа', C.defense.base]];
   if (s.kind === 'home') parts.push(['Космопорт', C.defense.home]);
   if (s.kind === 'crater') parts.push(['Кратер', 2]);
+  if (isGorge(w, i)) parts.push(['Теснина', C.defense.gorge]);
   const near = new Set(sectorNeighbors(w, i));
   let guns = 0, radar = 0;
   for (const b of defenseBuildings(w)) {
@@ -223,19 +228,22 @@ function shuffle<T>(w: World, list: T[]) {
 }
 
 /** Космопорт людей на западном краю, гнездо пришельцев - зеркально на восточном. */
-const HOME = 4, NEST = 11;
+const HOME = 4, NEST = 11, PRIZES = [6, 9];
+const PRIZE_KINDS: SectorKind[] = ['signal', 'helium'];
 
 export function newColony(seed: number, size = 64): World {
   const w = createWorld(seed, size, 'colony');
   const pool: SectorKind[] = [];
   for (const [kind, def] of Object.entries(C.sectors)) for (let k = 0; k < (def.count ?? 0); k++) pool.push(kind as SectorKind);
   shuffle(w, pool);
+  // Ценные места - ровно посередине между космопортом и гнездом
+  const prizes = shuffle(w, [...PRIZE_KINDS]);
   const sectors: Sector[] = Array.from({ length: 16 }, (_, i) =>
     i === HOME ? { kind: 'home', owner: 'human', hp: C.homeHp }
       : i === NEST ? { kind: 'nest', owner: 'alien', hp: C.homeHp }
-        : { kind: pool.pop()!, owner: 'none', hp: C.sectorHp });
+        : { kind: PRIZES.includes(i) ? prizes.pop()! : pool.pop()!, owner: 'none', hp: C.sectorHp });
   w.colony = {
-    flight: 0, sectors, draw: [], discard: [], hand: [], policies: [], offer: null, nextUid: 1,
+    flight: 0, ...makeLand(w, HOME, PRIZES), sectors, draw: [], discard: [], hand: [], policies: [], offer: null, nextUid: 1,
     orders: 0, plan: null, shield: 0, mobilized: 0, squad: C.startSquad, data: C.startData, debtDay: 0, battle: null, gloom: 0,
     report: null, ending: null, tally: { repelled: 0, lost: 0, stormed: 0, played: 0 },
   };
@@ -243,6 +251,8 @@ export function newColony(seed: number, size = 64): World {
   c.draw = shuffle(w, C.startDeck.map((id) => ({ uid: c.nextUid++, id })));
   w.money = C.startMoney;
   w.resources.metal = C.startMetal;
+  // Горы между участками
+  w.tiles.forEach((t, i) => { if (landAt(w.colony!.land, i) < 0) Object.assign(t, { terrain: 'rock', object: 'none' }); });
   sectors.forEach((s, i) => shapeLand(w, i, s.kind));
   placePort(w);
   poison(w, NEST);
@@ -260,24 +270,26 @@ function shapeLand(w: World, i: number, kind: SectorKind) {
     for (let y = by - r; y <= by + r; y++) for (let x = bx - r; x <= bx + r; x++) {
       const t = tileAt(w, x, y);
       if (!t || sectorAt(w, x, y) !== i) continue;
+      // Вода не перекрывает проходы
+      if (terrain === 'water' && [-2, 0, 2].some((a) => [-2, 0, 2].some((b) => tileAt(w, x + a, y + b) && sectorAt(w, x + a, y + b) !== i))) continue;
       const d = (x - bx) ** 2 + (y - by) ** 2;
       if (d <= r * r - nextInt(w.rng, r + 1)) t.terrain = terrain;
     }
   };
-  for (let y = cy - S / 2; y < cy + S / 2; y++) for (let x = cx - S / 2; x < cx + S / 2; x++) {
-    const t = tileAt(w, x, y)!;
-    t.terrain = 'wasteland';
-    t.object = 'none';
-  }
+  eachTile(w, i, (idx) => {
+    w.tiles[idx].terrain = 'wasteland';
+    w.tiles[idx].object = 'none';
+  });
   const spot = () => nextInt(w.rng, 9) - 4;
   if (kind === 'home') { blob('soil', cx - 4, cy + 5, 3); blob('water', cx - 6, cy - 6, 2); blob('rock', cx + 6, cy + 6, 2); }
-  if (kind === 'ice') { blob('water', cx + spot(), cy + spot(), 4); blob('soil', cx + spot(), cy + spot(), 3); }
+  if (kind === 'ice') { blob('water', cx + spot(), cy + (nextInt(w.rng, 2) ? 5 : -5), 4); blob('soil', cx + spot(), cy + spot(), 3); }
   if (kind === 'ore') { blob('rock', cx + spot(), cy + spot(), 5); blob('rock', cx + spot(), cy + spot(), 3); }
   if (kind === 'plain') { blob('soil', cx + spot(), cy + spot(), 5); blob('soil', cx + spot(), cy + spot(), 4); }
   if (kind === 'crater') {
     for (let y = cy - 7; y <= cy + 7; y++) for (let x = cx - 7; x <= cx + 7; x++) {
       const d = Math.hypot(x - cx, y - cy);
-      if (d > 5.4 && d < 6.8 && nextInt(w.rng, 4)) tileAt(w, x, y)!.terrain = 'rock';
+      const t = tileAt(w, x, y);
+      if (t && sectorAt(w, x, y) === i && d > 5.4 && d < 6.8 && nextInt(w.rng, 4)) t.terrain = 'rock';
     }
   }
 }
@@ -303,8 +315,7 @@ function placePort(w: World) {
 }
 
 function eachTile(w: World, i: number, fn: (idx: number) => void) {
-  const n = sectorsPerRow(w), x0 = (i % n) * S, y0 = Math.floor(i / n) * S;
-  for (let y = y0; y < y0 + S; y++) for (let x = x0; x < x0 + S; x++) fn(y * w.size + x);
+  for (const idx of landInfo(w.colony!.land, w.size).cells[i]) fn(idx);
 }
 
 /**
@@ -314,7 +325,7 @@ function eachTile(w: World, i: number, fn: (idx: number) => void) {
 function layStreet(w: World, sector: number) {
   const free = (idx: number) => {
     const t = w.tiles[idx];
-    if (c.sectors[sectorAt(w, idx % w.size, Math.floor(idx / w.size))].owner !== 'human' || t.terrain === 'water') return false;
+    if (c.sectors[landAt(c.land, idx)]?.owner !== 'human' || t.terrain === 'water') return false;
     return t.object === 'road' || t.object === 'none' || t.object === 'tree' || t.object === 'rubble' || (t.object === 'zone' && t.level === 0 && t.build === 0);
   };
   const c = w.colony!;
@@ -343,27 +354,37 @@ function layStreet(w: World, sector: number) {
   while (queue.length) for (const n of near(queue.pop()!)) {
     if (w.tiles[n].object === 'road' && !base.has(n)) { base.add(n); queue.push(n); }
   }
-  for (let dx = -S / 2; dx < S / 2; dx++) if (free(cy * w.size + cx + dx)) pave(cy * w.size + cx + dx);
-  // Самый дешёвый путь от базы к новой улице: готовая дорога даром, край участка дешевле середины
+  // Улица тянется от середины участка в обе стороны до гор, воды или чужой земли
+  const street = new Set<number>();
+  for (const dir of [1, -1]) for (let k = dir > 0 ? 0 : 1; k <= S / 2; k++) {
+    const x = cx + k * dir, idx = cy * w.size + x;
+    if (x < 0 || x >= w.size || landAt(c.land, idx) !== sector || !free(idx)) break;
+    street.add(idx);
+  }
+  for (const idx of street) pave(idx);
+  // Самый дешёвый путь от базы к новой улице: готовая дорога даром, поворот дорогой - иначе улица идёт лесенкой
   const cost = new Map<number, number>(), from = new Map<number, number>();
-  const buckets: number[][] = [[...base].sort((a, b) => a - b)];
-  for (const idx of buckets[0]) cost.set(idx, 0);
-  for (let k = 0; k < buckets.length; k++) for (const idx of buckets[k] ?? []) {
-    if (cost.get(idx) !== k) continue;
-    const x = idx % w.size, y = Math.floor(idx / w.size);
-    if (y === cy && sectorAt(w, x, y) === sector && w.tiles[idx].object === 'road') {
-      for (let at: number | undefined = idx; at !== undefined; at = from.get(at)) pave(at);
+  const buckets: number[][] = [[...base].sort((a, b) => a - b).map((i) => i * 5 + 4)];
+  const step = [1, -1, w.size, -w.size];
+  for (const state of buckets[0]) cost.set(state, 0);
+  for (let k = 0; k < buckets.length; k++) for (const state of buckets[k] ?? []) {
+    if (cost.get(state) !== k) continue;
+    const idx = Math.floor(state / 5), way = state % 5;
+    if (street.has(idx)) {
+      for (let at: number | undefined = state; at !== undefined; at = from.get(at)) pave(Math.floor(at / 5));
       return;
     }
-    for (const n of near(idx)) {
-      if (!free(n)) continue;
+    step.forEach((d, dir) => {
+      const n = idx + d;
+      if (!near(idx).includes(n) || !free(n)) return;
       const t = w.tiles[n];
-      const step = t.object === 'road' ? 0 : (n % S === S - 1 ? 2 : 3) + (t.object === 'zone' ? 6 : 0);
-      if (cost.has(n) && cost.get(n)! <= k + step) continue;
-      cost.set(n, k + step);
-      from.set(n, idx);
-      (buckets[k + step] ??= []).push(n);
-    }
+      const price = k + (t.object === 'road' ? 0 : 2 + (t.object === 'zone' ? 6 : 0)) + (way === 4 || way === dir ? 0 : 5);
+      const next = n * 5 + dir;
+      if (cost.has(next) && cost.get(next)! <= price) return;
+      cost.set(next, price);
+      from.set(next, state);
+      (buckets[price] ??= []).push(next);
+    });
   }
 }
 
@@ -452,6 +473,8 @@ function planAliens(w: World) {
   if (c.flight < A.strikeFrom) { c.plan = null; return; }
   // Сначала бьют по соседям; пока границы не сошлись - рейдом по любому участку, кроме порта
   let targets = border('human');
+  // Ценная земля манит вдвое сильнее
+  targets = targets.flatMap((i) => (C.sectors[c.sectors[i].kind].worth ? [i, i] : [i]));
   if (!targets.length) targets = c.sectors.flatMap((s, i) => (s.owner === 'human' && s.kind !== 'home' ? [i] : []));
   if (!targets.length) targets = [HOME];
   c.plan = { kind: 'strike', target: targets[nextInt(w.rng, targets.length)], power: Math.floor(A.power + c.flight * A.powerPerFlight) };
@@ -512,9 +535,9 @@ function finish(w: World, over: 'victory' | 'colonyLost', ending: string) {
 /** Победа или поражение по земле - сразу, как только счёт дошёл до предела. */
 function checkLand(w: World) {
   const c = w.colony!;
-  const mine = countSectors(c, 'human'), theirs = countSectors(c, 'alien');
-  if (mine >= C.winSectors) finish(w, 'victory', `Под твоим контролем ${mine} участков из 16. Луна за людьми.`);
-  else if (theirs >= C.winSectors) finish(w, 'colonyLost', `Пришельцы держат ${theirs} участков из 16. Луна потеряна.`);
+  const mine = landScore(c, 'human'), theirs = landScore(c, 'alien');
+  if (mine >= C.winScore) finish(w, 'victory', `Твой счёт земли ${mine} из ${C.winScore}. Луна за людьми.`);
+  else if (theirs >= C.winScore) finish(w, 'colonyLost', `Счёт пришельцев ${theirs} из ${C.winScore}. Луна потеряна.`);
 }
 
 export function startFlight(w: World) {
@@ -532,7 +555,7 @@ export function startFlight(w: World) {
   }
   if (!w.over) checkLand(w);
   if (!w.over && c.flight >= C.flights) {
-    const mine = countSectors(c, 'human'), theirs = countSectors(c, 'alien');
+    const mine = landScore(c, 'human'), theirs = landScore(c, 'alien');
     if (mine > theirs) finish(w, 'victory', `Последний рейс прошёл. Земли у тебя больше: ${mine} против ${theirs}.`);
     else finish(w, 'colonyLost', `Последний рейс прошёл. Земли у тебя не больше: ${mine} против ${theirs}.`);
   }
