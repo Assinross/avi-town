@@ -667,7 +667,7 @@ function updatePreview(cur: Cell | null) {
       const plan = planZone(world, { x0: dragStart.x, y0: dragStart.y, x1: cur.x, y1: cur.y }, zone);
       const roads = new Set(plan.roads);
       view.setPreview([...cells.filter((c) => !roads.has(c.y * world.size + c.x)), ...plan.roads.map((i) => ({ x: i % world.size, y: Math.floor(i / world.size), ok: true, area: true }))]);
-      if (plan.cells.length) hoverInfo.value = `${ZONE_NAME[zone]}: ${plan.cells.length} кл.${plan.roads.length ? ` и улица ${plan.roads.length} кл.` : ''} за ${plan.cost} ¢${plan.cost > world.money ? ' - не хватает денег' : ''}`;
+      hoverInfo.value = !plan.cells.length ? 'Здесь разметить нельзя' : `${ZONE_NAME[zone]}: ${plan.cells.length} кл.${plan.roads.length ? ` и улица ${plan.roads.length} кл.` : ''} за ${plan.cost} ¢${plan.cost > world.money ? ' - не хватает денег' : ''}`;
       return;
     }
     view.setPreview(cells);
@@ -1053,6 +1053,7 @@ canvas.addEventListener('pointerup', (e) => {
     const rect = { x0: dragStart.x, y0: dragStart.y, x1: c.x, y1: c.y };
     const zone = ZONE_TOOLS[t];
     const res = zone ? run({ type: 'zone', rect, zone }) : run({ type: 'bulldoze', rect });
+    if (res.ok) hoverInfo.value = '';
     if (res.ok && res.cost) flash(`${zone ? `${ZONE_NAME[zone]}: размечено` : 'Снесено'} ${res.count} кл.${res.roads ? ` и проложена улица ${res.roads} кл.` : ''} за ${res.cost} ¢`);
   }
   finishRoad(c);
@@ -1091,6 +1092,7 @@ attachGestures(canvas, {
       const zone = ZONE_TOOLS[t];
       const res = zone ? run({ type: 'zone', rect: { x0: c.x, y0: c.y, x1: c.x, y1: c.y }, zone })
         : run({ type: 'bulldoze', rect: { x0: c.x, y0: c.y, x1: c.x, y1: c.y } });
+      if (res.ok) hoverInfo.value = '';
       if (res.ok && res.cost) flash(`${zone ? `${ZONE_NAME[zone]}: размечено` : 'Снесено'} ${res.count} кл.${res.roads ? ` и проложена улица ${res.roads} кл.` : ''} за ${res.cost} ¢`);
     } else if (buildDef(t)) {
       placeBuilding(t, c);
@@ -1124,6 +1126,7 @@ attachGestures(canvas, {
       const rect = { x0: dragStart.x, y0: dragStart.y, x1: c.x, y1: c.y };
       const zone = ZONE_TOOLS[tool.value];
       const res = zone ? run({ type: 'zone', rect, zone }) : run({ type: 'bulldoze', rect });
+      if (res.ok) hoverInfo.value = '';
       if (res.ok && res.cost) flash(`${zone ? `${ZONE_NAME[zone]}: размечено` : 'Снесено'} ${res.count} кл.${res.roads ? ` и проложена улица ${res.roads} кл.` : ''} за ${res.cost} ¢`);
     }
     finishRoad(c);

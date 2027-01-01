@@ -127,7 +127,7 @@ function SectorInfo({ s, v, actions }: { s: SectorView; v: ColonyView; actions: 
       {s.owner !== 'human' && def.cards.length > 0 && <span class="muted">Добавит в колоду: {def.cards.map((id) => CARD_NAMES[id]).join(', ')}</span>}
       {/* Действие прилипает к низу панели: его видно на любом экране */}
       {s.owner !== 'human' && <div class="act">
-        {s.owner === 'none' && <button class="main" disabled={!!(why ?? poor)} onClick={() => actions.colony({ type: 'claimSector', sector: s.index })}>🚩 Занять · {fmt(price)} ¢</button>}
+        {s.owner === 'none' && <button class="main" disabled={!!(why ?? poor)} onClick={() => { if (actions.colony({ type: 'claimSector', sector: s.index })) picked.value = null; }}>🚩 Занять · {fmt(price)} ¢</button>}
         {s.owner === 'alien' && <button class="main" disabled={!!(why ?? squadWhy ?? poor)} onClick={() => actions.colony({ type: 'assaultSector', sector: s.index })}>⚔ Штурм · {fmt(price)} ¢</button>}
         {s.owner !== 'human' && (why ?? (s.owner === 'alien' ? squadWhy : null) ?? poor) && <span class="warn">{why ?? (s.owner === 'alien' ? squadWhy : null) ?? poor}</span>}
       </div>}

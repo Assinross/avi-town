@@ -530,7 +530,8 @@ export function startFlight(w: World) {
     const cost = battleCost(w, night);
     w.money -= cost.money;
     c.gloom += cost.gloom;
-    lines.push(`🌙 Ток кварталов дал +${battleBonus(night)} к защите. Темнота стоила ${cost.money} ¢ и ${cost.gloom} довольства. Попаданий: ${night.hits}, мимо: ${night.dodged}`);
+    const power = battleBonus(night);
+    lines.push(`🌙 ${power ? `Ток кварталов дал +${power} к защите` : night.darkUse ? 'Погашено слишком мало: ток не набрал и одного очка защиты' : 'Свет горел всю ночь: ток в купол не шёл'}. Темнота стоила ${cost.money} ¢ и ${cost.gloom} довольства. Попаданий: ${night.hits}, мимо: ${night.dodged}`);
     c.battle = null;
   }
   if (!w.over) checkLand(w);

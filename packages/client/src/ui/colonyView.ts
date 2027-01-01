@@ -39,7 +39,7 @@ export interface ColonyView {
   landIncome: number; landUpkeep: number;
   canMobilize: boolean;
   battle: {
-    phase: Battle['phase']; code: string; left: number; power: number; defense: number; exact: number;
+    phase: Battle['phase']; code: string; left: number; power: number; defense: number; exact: number; charge: number;
     money: number; gloom: number; dark: number; blocks: number; aim: 'dome' | 'safe' | 'lit' | null;
     /** Квартал, на который показать в обучении: под прицелом или самый большой из светлых. */
     spot: { x: number; z: number } | null;
@@ -66,7 +66,7 @@ function battleView(w: World): ColonyView['battle'] {
   const cell = show?.cells[Math.floor(show.cells.length / 2)];
   return {
     phase: b.phase, code: sectorCode(w, b.target), left: Math.ceil((BATTLE_TICKS - b.t) / 20), power: c.plan.power,
-    defense: total, exact: total - battleBonus(b) + battleCharge(b), ...battleCost(w, b),
+    defense: total, exact: total - battleBonus(b) + battleCharge(b), charge: battleCharge(b), ...battleCost(w, b),
     dark: b.blocks.filter((x) => x.dark).length, blocks: b.blocks.length,
     spot: cell === undefined ? null : { x: (cell % w.size) + 0.5, z: Math.floor(cell / w.size) + 0.5 },
     aim: !b.aim ? null : b.aim.block < 0 ? 'dome' : b.blocks[b.aim.block].dark ? 'safe' : 'lit',
