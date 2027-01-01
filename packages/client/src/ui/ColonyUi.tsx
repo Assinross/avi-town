@@ -1,7 +1,10 @@
 // Экран борьбы за землю: карта участков и приказ рейса, груз на выбор, рука, законы, итог партии.
 import { signal } from '@preact/signals';
+import { useEffect, useState } from 'preact/hooks';
 import { CARD_BY_ID, COLONY } from '@avi/data';
 import { landAt } from '@avi/sim';
+import { shootEndArt } from '../render/cardArt';
+import { bestScore, nextTime, saveBest, scoreOf, starsOf } from './finale';
 import { iconInner } from './icons';
 import { advice, type AdviceGo } from './advice';
 import type { ColonyCommand } from '@avi/sim';
@@ -370,25 +373,40 @@ export function ColonyEvent({ actions }: { actions: ColonyActions }) {
   );
 }
 
+/** Итог закрыт, чтобы рассмотреть город. */
+const overHidden = signal(false);
+
 export function ColonyOver({ actions }: { actions: ColonyActions }) {
-  const h = hud.value;
-  const v = h?.colony;
-  if (!h?.over || !v) return null;
-  const win = h.over === 'victory';
+  const h = hud.value, v = h?.colony, over = h?.over;
+  const win = over === 'victory', score = v ? scoreOf(v, h.stats.population, win) : 0;
+  const [record, setRecord] = useState(false);
+  useEffect(() => {
+    if (!over) { overHidden.value = false; return; }
+    shootEndArt(win);
+    setRecord(saveBest(score));
+  }, [over]);
+  if (!over || !v) return null;
+  if (overHidden.value) return <button class="offer-back" onClick={() => (overHidden.value = false)}>Итог партии</button>;
+  const art = cardArt.value[win ? 'end_win' : 'end_loss'];
+  const facts: [string, string | number][] = [
+    ['Земля', `${v.mine} : ${v.theirs}`], ['Жители', fmt(h.stats.population)], ['Рейсов', `${v.flight} из ${COLONY.flights}`],
+    ['Отбито ударов', v.tally.repelled], ['Взято штурмом', v.tally.stormed], ['Потеряно участков', v.tally.lost],
+  ];
   return (
-    <div class={`panel gameover ${win ? 'victory' : ''}`}>
-      <b>{win ? 'Луна наша' : 'Луна потеряна'}</b>
-      <div>{h.over === 'bankrupt' ? `Долг больше ${fmt(COLONY.debt.limit)} ¢ держался ${COLONY.debt.weeks} недели. Земля закрыла проект.` : v.ending}</div>
-      <div class="after-action-report">
-        <div><span>Рейсов</span><strong>{v.flight}</strong></div>
-        <div><span>Земля</span><strong>{v.mine} : {v.theirs}</strong></div>
-        <div><span>Жители</span><strong>{fmt(h.stats.population)}</strong></div>
-        <div><span>Отбито ударов</span><strong>{v.tally.repelled}</strong></div>
-        <div><span>Взято штурмом</span><strong>{v.tally.stormed}</strong></div>
-        <div><span>Потеряно участков</span><strong>{v.tally.lost}</strong></div>
-        <div><span>Разыграно карт</span><strong>{v.tally.played}</strong></div>
+    <div class="offer-wrap">
+      <div class={`panel offer finale ${win ? 'win' : 'loss'}`}>
+        <div class="finale-art">{art && <img src={art} alt="" draggable={false} />}</div>
+        <h2>{win ? 'Луна наша!' : 'Луна потеряна'}</h2>
+        <p>{over === 'bankrupt' ? `Долг больше ${fmt(COLONY.debt.limit)} ¢ держался ${COLONY.debt.weeks} недели. Земля закрыла проект.` : v.ending}</p>
+        {win && <div class="stars">{starsOf(v, win).map((s) => <span key={s.text} class={s.got ? 'got' : ''}><i>★</i>{s.text}</span>)}</div>}
+        <div class="score"><b>{fmt(score)}</b><span>{record && win ? 'очков - новый рекорд' : `очков, рекорд ${fmt(bestScore())}`}</span></div>
+        <div class="facts">{facts.map(([k, x]) => <div key={k}><b>{x}</b><span>{k}</span></div>)}</div>
+        <p class="next">💡 В следующий раз: {nextTime(v, over)}</p>
+        <div class="row">
+          <button class="main" onClick={() => { picked.value = null; opened.value = null; offerHidden.value = false; actions.newGame(); }}>Новая партия</button>
+          <button onClick={() => (overHidden.value = true)}>Посмотреть на город</button>
+        </div>
       </div>
-      <button onClick={() => { picked.value = null; opened.value = null; offerHidden.value = false; actions.newGame(); }}>Новая партия</button>
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { brickHouse, cottageHouse, shopHouse, twoStoreyHouse } from './buildings
 import type { Frame } from './buildings/parts';
 import { roundTree } from './streets';
 import { moonBuilding } from './cityMesh';
-import { alienGrowth, alienSpire, moonCrater, moonFarm, moonHome, moonIndustry, moonPeak, moonShop, moonTower } from './moon';
+import { alienGrowth, alienHive, alienSpire, moonCrater, moonFarm, moonHome, moonIndustry, moonPeak, moonShop, moonTower } from './moon';
 import { C, moonKit, type MoonKit } from './moon/kit';
 import { roverApc } from './moon/squad';
 import { cardArt } from '../ui/store';
@@ -226,5 +226,34 @@ export function shootModeArt() {
   for (const [x, z, k] of [[-3.1, -1.2, 2.3], [-2.2, -1.3, 1.9], [-1.2, -1.2, 2.5], [0.7, -1.3, 2.2], [1.8, -1.2, 2.6], [3, -1.1, 2.1], [-2.2, 0.35, 1.5], [1.9, 0.35, 1.5], [3.2, 0.3, 1.6]]) roundTree(town, [x, z], 0, x * 7 + 30, k);
   const room = studio(720, 400);
   cardArt.value = { ...cardArt.value, mode_colony: room.shoot(moon.build()), mode_peaceful: room.shoot(town.build()) };
+  room.close();
+}
+
+/** Картинка итога: праздник у космопорта или улей на месте базы. */
+export function shootEndArt(win: boolean) {
+  const id = win ? 'end_win' : 'end_loss';
+  if (cardArt.value[id]) return;
+  const g = new GeoBuilder(), k = moonKit(g, O, 0, 0, 0);
+  if (win) {
+    g.box(0, -0.25, 0, 6.4, 0.25, 3.4, 0x8d8a8c, 0, 0xb3b0ac);
+    moonBuilding(g, 'bunker', shift(-1, -1), 1, -1, -1);
+    for (const [x, z, v] of [[-2.6, -1, 0], [-2.6, 0.1, 5], [2.6, -1, 2], [2.6, 0.1, 7]]) moonHome(g, shift(x, z), v);
+    moonShop(g, shift(-2.5, 1.15), 0);
+    moonFarm(g, shift(2.5, 1.15), 1, 2);
+    moonBuilding(g, 'aa_avalanche', shift(1.2, -1), 1, 1.2, -1);
+    for (const [u, c] of [[-1.35, C.orange], [-0.45, C.teal], [0.45, C.yellow], [1.35, C.pink]] as const) flag(k, u, 1.15, 0.95, c);
+    k.rover(0, 0.02, 0.9, 1.5, C.orange);
+  } else {
+    g.box(0, -0.25, 0, 6.4, 0.25, 3.8, 0x3d5430, 0, 0x6c8f3f);
+    alienHive(g, 0, -0.2);
+    alienSpire(g, -2.3, -0.7, 3);
+    alienSpire(g, 2.3, -0.8, 5);
+    for (const [v, x, z] of [[0, -1.6, 1.1], [3, 1.7, 1.2], [6, 2.7, 0.6], [9, -2.7, 0.7], [12, 0.9, 1.5]]) alienGrowth(g, v, x, z);
+    k.container(-0.6, 0.01, 1.5, C.orange, 'u', 0.5);
+    k.strut(0.2, 0, 1.55, 0.5, 0.5, 1.45, 0.035, C.steel);
+    moonPeak(g, 3, -2.9, -1.5, true);
+  }
+  const room = studio(960, 420);
+  cardArt.value = { ...cardArt.value, [id]: room.shoot(g.build()) };
   room.close();
 }

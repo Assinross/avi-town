@@ -465,9 +465,14 @@ export function simulateDay(w: World) {
   const { unemployment } = employment(pop, jobs, housing?.housed ?? pop);
   const taxMood = (w.budget.tax - ECONOMY.tax.default) * ECONOMY.tax.happinessPerPoint;
   const h = Math.max(1, homes);
-  s.happiness = housing ? housing.happiness ?? H.base
-    : clamp(H.base - Math.min(40, w.hungerDays * 4) - (dry * 20) / n - (dark * 30) / n - taxMood
-      - Math.min(H.unemploymentMax, unemployment / 2) - (homesPolluted * H.pollution) / h + (homesServiced * H.services) / h - bandMood(w) + land.happiness, 0, 100);
+  // Слагаемые отдельно: игрок видит, что именно портит настроение
+  const mood: [string, number][] = [
+    ['hunger', -Math.min(40, w.hungerDays * 4)], ['dry', -(dry * 20) / n], ['dark', -(dark * 30) / n], ['tax', -taxMood],
+    ['jobless', -Math.min(H.unemploymentMax, unemployment / 2)], ['dirt', -(homesPolluted * H.pollution) / h], ['services', (homesServiced * H.services) / h],
+    ['band', -bandMood(w)], ['land', land.happiness],
+  ];
+  s.happiness = housing ? housing.happiness ?? H.base : clamp(mood.reduce((sum, [, v]) => sum + v, H.base), 0, 100);
+  s.mood = mood.map(([why, v]): [string, number] => [why, Math.round(v)]).filter(([, v]) => v !== 0);
 
   s.population = pop;
   s.jobs = jobs;

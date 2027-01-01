@@ -114,6 +114,8 @@ export interface Stats {
   incomeDay: number;
   upkeepDay: number;
   happiness: number;
+  /** Что и насколько меняет довольство: ключ причины и очки. */
+  mood?: [string, number][];
   researchPerDay: number;
   /** Максимальный ярус работающих лабораторий (0 - нет лабораторий). */
   labTier: number;

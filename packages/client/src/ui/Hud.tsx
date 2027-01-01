@@ -168,6 +168,16 @@ function Demand() {
   );
 }
 
+const MOOD_WHY: Record<string, string> = {
+  hunger: 'голод', dry: 'домам не хватает воды', dark: 'домам не хватает тока', tax: 'налог', jobless: 'людям не хватает работы',
+  dirt: 'промзона рядом с жильём', services: 'школа и лазарет рядом', land: 'земля, законы и события',
+};
+/** Довольство с причинами: сначала самая большая беда. */
+function moodText(s: HudState['stats']): string {
+  const why = [...(s.mood ?? [])].filter(([k]) => MOOD_WHY[k]).sort((a, b) => a[1] - b[1]).map(([k, v]) => `${MOOD_WHY[k]} ${signed(v)}`);
+  return `Довольство: обычно ${ECONOMY.happiness.base}%. ${why.length ? `Сейчас: ${why.join(', ')}.` : 'Сейчас ничего не мешает.'} Чем выше, тем охотнее приезжают люди`;
+}
+
 function TopBar({ actions }: { actions: HudActions }) {
   const h = hud.value;
   if (!h) return null;
@@ -187,7 +197,7 @@ function TopBar({ actions }: { actions: HudActions }) {
         <span class={`res ${h.hungerDays > 0 ? 'alert' : ''}`} title="Еда: запас и баланс в день">🌾 {fmt(h.food)} <em class={foodNet >= 0 ? 'pos' : 'neg'}>{signed(foodNet)}</em></span>
         <span class="res" title={h.civic
           ? 'Довольство зависит от воды, света, работы, загрязнения, услуг и налогов. Низкое довольство замедляет заселение и снижает доход.'
-          : `Довольство: падает от голода, нехватки воды и тока, налога выше ${ECONOMY.tax.default}%, безработицы и грязи; растёт от школ и лазаретов. От ${ECONOMY.happiness.level3}% дома рядом со школой и лазаретом растут до 3 уровня`}>♥ {s.happiness}%</span>
+          : h.colony ? moodText(s) : `Довольство: падает от голода, нехватки воды и тока, налога выше ${ECONOMY.tax.default}%, безработицы и грязи; растёт от школ и лазаретов. От ${ECONOMY.happiness.level3}% дома рядом со школой и лазаретом растут до 3 уровня`}>♥ {s.happiness}%</span>
         {!!h.civic?.unhoused && <span class="res alert" title="Жители без жилья">⛺ {fmt(h.civic.unhoused)}</span>}
         <span class={`res ${s.powerUsed >= s.powerCap && s.powerCap > 0 ? 'alert' : ''}`} title="Ток: занято / мощность">⚡ {fmt(s.powerUsed)}/{fmt(s.powerCap)}</span>
         <span class="res" title="Вода: занято / мощность">💧 {fmt(s.waterUsed)}/{fmt(s.waterCap)}</span>
