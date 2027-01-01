@@ -127,6 +127,54 @@ export class GeoBuilder {
     }
   }
 
+  /** Четырёхугольник со своей нормалью в каждой вершине: гладкий бок купола или свода. */
+  smoothQuad(p: THREE.Vector3[], n: THREE.Vector3[], color: number, aoBelow = -Infinity, ao = 1) {
+    const c = linear(color);
+    let at = this.take(18);
+    const { pos, nrm, col } = this;
+    for (const k of [0, 1, 2, 0, 2, 3]) {
+      const f = p[k].y <= aoBelow ? ao : 1;
+      pos[at] = p[k].x; pos[at + 1] = p[k].y; pos[at + 2] = p[k].z;
+      nrm[at] = n[k].x; nrm[at + 1] = n[k].y; nrm[at + 2] = n[k].z;
+      col[at] = c.r * f; col[at + 1] = c.g * f; col[at + 2] = c.b * f;
+      at += 3;
+    }
+  }
+
+  /**
+   * Тело вращения вокруг локальной +y: профиль [радиус, высота] снизу вверх, цвет - общий или по поясам.
+   * Бока гладкие: круглым выглядит уже при 12 гранях. soft сглаживает и переходы между поясами (купол).
+   */
+  lathe(m: THREE.Matrix4, profile: readonly (readonly [number, number])[], seg: number, colors: number | readonly number[], soft = false) {
+    const bands = profile.length - 1;
+    const slope = Array.from({ length: bands }, (_, i) => {
+      const dr = profile[i + 1][0] - profile[i][0], dy = profile[i + 1][1] - profile[i][1];
+      const l = Math.hypot(dr, dy) || 1;
+      return [dy / l, -dr / l];
+    });
+    const normalAt = (i: number, band: number) => {
+      if (!soft) return slope[band];
+      const a = slope[Math.max(0, i - 1)], b = slope[Math.min(bands - 1, i)];
+      return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    };
+    const point = (i: number, k: number) => {
+      const a = (k / seg) * Math.PI * 2;
+      return new THREE.Vector3(Math.cos(a) * profile[i][0], profile[i][1], Math.sin(a) * profile[i][0]).applyMatrix4(m);
+    };
+    const normal = (i: number, band: number, k: number) => {
+      const a = (k / seg) * Math.PI * 2, [r, y] = normalAt(i, band);
+      return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).transformDirection(m);
+    };
+    const low = Math.min(point(0, 0).y, point(0, seg / 2).y);
+    for (let b = 0; b < bands; b++) {
+      const color = typeof colors === 'number' ? colors : colors[b % colors.length];
+      for (let k = 0; k < seg; k++) {
+        this.smoothQuad([point(b, k + 1), point(b, k), point(b + 1, k), point(b + 1, k + 1)],
+          [normal(b, b, k + 1), normal(b, b, k), normal(b + 1, b, k), normal(b + 1, b, k + 1)], color, low + 0.001, 0.75);
+      }
+    }
+  }
+
   /** Коробка вдоль локальной +y от центра основания, преобразованная матрицей m (наклонные стволы, пусковые). */
   boxM(m: THREE.Matrix4, sx: number, sy: number, sz: number, color: number, topColor = color) {
     const hx = sx / 2, hz = sz / 2;

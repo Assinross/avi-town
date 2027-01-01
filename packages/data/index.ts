@@ -311,7 +311,13 @@ const TEXT: Record<string, string> = { ...ruXcom, ...ruOwn };
 
 /** Текст по ключу; неизвестный ключ возвращается как есть, чтобы его было видно. */
 export function t(key: string): string {
-  return TEXT[key] ?? key;
+  return (moonNames && TEXT[`moon.${key}`]) || (TEXT[key] ?? key);
+}
+
+/** На Луне те же здания называются иначе: ключи "moon.*" берутся раньше общих. */
+let moonNames = false;
+export function setMoonNames(on: boolean) {
+  moonNames = on;
 }
 
 export const techName = (id: string) => t(`xcom.tech.${id}`);

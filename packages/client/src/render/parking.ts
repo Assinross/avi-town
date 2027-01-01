@@ -23,6 +23,7 @@ export function parkingCells(s: LotShape, zone: string, level: number, v: number
 /** Шесть мест на клетку: три столбца, два ряда, машины вдоль разделительных линий. */
 export function parkingSpots(w: World, detailed: boolean): ParkingSpot[] {
   const out: ParkingSpot[] = [];
+  if (w.colony) return out; // лунные дома занимают участок целиком
   w.tiles.forEach((t, owner) => {
     if (t.object !== 'zone' || !usesLots(t) || t.root !== owner || t.build > 0 || !w.explored[owner]) return;
     const c = lotCenter(w, owner);

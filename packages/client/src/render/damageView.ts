@@ -61,7 +61,7 @@ export class DamageView {
         around.push({
           site: {
             x, z, severity: Math.max(0, Math.min(1, 1 - t.hp / def.hp)),
-            y: def.id === 'bunker' ? 0.48 : def.category === 'defense' ? 0.47 : def.size >= 2 ? 1.05 : 0.64,
+            y: def.id === 'bunker' && !w.colony ? 0.48 : def.category === 'defense' ? 0.47 : def.size >= 2 ? 1.05 : 0.64,
           },
           distance,
         });

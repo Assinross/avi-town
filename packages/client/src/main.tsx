@@ -4,7 +4,7 @@ import { depotReady, buildDaysOf,
 import { effect } from '@preact/signals';
 import { render } from 'preact';
 import * as THREE from 'three';
-import { ALIEN_BY_ID, BUILDING_BY_ID, CARD_BY_ID, COLONY, ECONOMY, RECOVERY, SQUAD, t as tr, techName, UFO_BY_ID, WASTELAND } from '@avi/data';
+import { ALIEN_BY_ID, BUILDING_BY_ID, CARD_BY_ID, CARDS, COLONY, ECONOMY, RECOVERY, setMoonNames, SQUAD, t as tr, techName, UFO_BY_ID, WASTELAND } from '@avi/data';
 import {
   applyCommand, applyTactical, builtLevel, CAPACITY, decodeLot, dist, isFrontage, lotCells, usesLots, canSee, canZone, checkBuilding, coverOf, createWorld, deserialize, hasAdjacentCover, hasRoadNear, History, hitChance, municipalHeal, municipalRadius, municipalTier, municipalUpkeep,
   awaySoldiers, BAND_TARGET, hasGarage, bunkerCenter, convoyEta, fightOdds, rankOf, readySoldiers, daysToHeal, expeditionCost, expeditionPath, irradiated, magOf, moveCost, newWasteland, PERSONAL_ID, PRICES, rosterCap, serialize, soldierHp, SPEED_FACTOR, step, tacticalTick, TICK_HZ, TICKS_PER_DAY, tileAt, ZONE_BUILD_DAYS, demolishing,
@@ -180,6 +180,7 @@ if (startChoice?.newGame && !startNew) {
 }
 // Игра всегда стартует на паузе: игрок сам решает, когда пустить время
 world.speed = 0;
+setMoonNames(!!world.colony);
 // Отладка ночи: ?hour=22 ставит видимое время суток на старте; сохранение не пишется (и на ?props, ?slice)
 const hourArg = params.get('hour') ?? (propsPage || slicePage ? '13' : null);
 const debugHourValue = hourArg === null || hourArg === '' ? NaN : Number(hourArg);
@@ -250,6 +251,7 @@ async function newGame() {
   world.speed = 0;
   history = new History();
   canUndo.value = false;
+  setMoonNames(!!world.colony);
   view.setWorld(world);
   view.cycle.reset();
   if (debugHour !== null) view.cycle.set(debugHour);
@@ -443,6 +445,7 @@ if (import.meta.env.DEV) void import('./dev/benchCity').then((m) => {
 });
 slicePage?.attach(rig, params);
 if (import.meta.env.DEV) void import('./dev/showcase').then((m) => m.attach(rig, params));
+if (import.meta.env.DEV) void import('./dev/moonTown').then((m) => Object.assign((window as unknown as { avi: object }).avi, { moonTown: () => m.moonTown(world) }));
 if (import.meta.env.DEV) void import('./dev/graphCheck').then((m) => Object.assign((window as unknown as { avi: object }).avi, { checkGraphShapes: m.checkGraphShapes, checkLaneShapes: m.checkLaneShapes }));
 
 function resize() {
@@ -807,7 +810,7 @@ function describe(c: Cell): TileCard {
     const why: string[] = [];
     if (!deep) {
       if (!hasRoadNear(world, c.x, c.y, 2)) why.push('нет дороги ближе 2 клеток');
-      if (t.zone !== 'A' && !t.powered) why.push('нет тока - поставь генератор у дороги');
+      if (t.zone !== 'A' && !t.powered) why.push(`нет тока - поставь ${tr('own.building.plant').toLowerCase()} у дороги`);
       if (!t.watered) why.push(world.civic && t.zone === 'R' ? 'без воды жильцы не приедут' : 'без воды выше 1 уровня не вырастет');
       if (world.stats.demand[t.zone] <= 0) why.push('нет спроса на этот тип зоны');
       if (t.terrain === 'contaminated' && t.zone !== 'I') why.push('заражённая земля - максимум 1 уровень');
@@ -825,13 +828,16 @@ function describe(c: Cell): TileCard {
       demolish = `Свернуть стройку · вернуть ${Math.floor(((def.cost.money ?? 0) * PRICES.siteRefund) / 100)} ¢`;
     } else demolish = `Снести · ${PRICES.bulldoze.building} ¢`;
     lines.push(`Прочность: ${t.hp}/${def.hp}${t.hp < def.hp ? ' - мастерская починит' : ''}`);
-    if (def.needsPower) lines.push(`Ток: ${t.powered ? 'есть' : 'нет - подведи дорогу от генератора'}`);
+    if (def.needsPower) lines.push(`Ток: ${t.powered ? 'есть' : `нет - подведи дорогу от здания "${tr('own.building.plant')}"`}`);
     if (def.power) lines.push(`Даёт ${def.power} ед. тока в сеть дорог`);
-    if (def.water) lines.push(`Даёт воду: у реки ${def.water.river}, колодец ${def.water.well}`);
-    if (def.research) lines.push(`Исследования: +${def.research} очк./день`);
-    if (def.metalPerDay) lines.push(`Металл: +${def.metalPerDay}/день`);
-    if (def.radar) lines.push('Замечает НЛО при появлении и ставит игру на паузу');
-    if (def.aa) lines.push(`Радиус ${def.aa.range} кл. · урон ${def.aa.damage} · точность ${def.aa.accuracy}%`);
+    if (def.water) lines.push(world.colony ? `Даёт воду: рядом со льдом ${def.water.river}, вдали ${def.water.well}` : `Даёт воду: у реки ${def.water.river}, колодец ${def.water.well}`);
+    // На Луне роль здания та же, что в тексте его карты; исследований, НЛО и радиусов там нет
+    const card = world.colony ? CARDS.find((x) => x.building === def.id) : undefined;
+    if (card) lines.push(card.text.replace('Поставь на участок. ', '').replace('Только на камнях. ', ''));
+    if (def.research && !card) lines.push(`Исследования: +${def.research} очк./день`);
+    if (def.metalPerDay && !card) lines.push(`Металл: +${def.metalPerDay}/день`);
+    if (def.radar && !card) lines.push('Замечает НЛО при появлении и ставит игру на паузу');
+    if (def.aa && !card) lines.push(`Радиус ${def.aa.range} кл. · урон ${def.aa.damage} · точность ${def.aa.accuracy}%`);
     if (def.id === 'bunker' && world.bunker) {
       const ups = world.bunker.upgrades.map((id) => UPGRADE_TEXT[id]?.name ?? id);
       lines.push(`Казарма: ${world.soldiers.length} из ${rosterCap(world)} бойцов`);

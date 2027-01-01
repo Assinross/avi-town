@@ -3,6 +3,7 @@
 // пятна получают только горизонтальные поверхности зелёного цвета (трава, газоны, верх крон).
 
 import type * as THREE from 'three';
+import { moonSoil, SOIL_BODY, SOIL_HEAD } from './moon/soil';
 
 /** Крупные пятна - в клетках мира на период шума; мелкая рябь поверх них. */
 const PATCH_SCALE = 0.45, RIPPLE_SCALE = 1.7;
@@ -11,6 +12,7 @@ const DARK = '0.6, 0.72, 0.68', LIGHT = '1.08, 1.06, 0.92';
 
 export function patchyGrass(material: THREE.Material) {
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uMoon: moonSoil.on, uSoil: moonSoil.map, uSoilSun: moonSoil.sun });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGrassPos;\nvarying float vGrassUp;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -19,7 +21,7 @@ export function patchyGrass(material: THREE.Material) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vGrassPos;
-        varying float vGrassUp;
+        varying float vGrassUp;${SOIL_HEAD}
         float grassHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float grassNoise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -37,6 +39,7 @@ export function patchyGrass(material: THREE.Material) {
             n = smoothstep(0.3, 0.7, n) * 0.8 + grassNoise(q * ${RIPPLE_SCALE}) * 0.2;
             diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(${DARK}), vec3(${LIGHT}), n), grassy);
           }
+          ${SOIL_BODY}
         #endif`);
   };
 }

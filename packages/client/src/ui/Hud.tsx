@@ -98,7 +98,7 @@ function costText(c: Cost): string {
 }
 
 function buildingTool(b: BuildingDef): ToolDef {
-  return { id: `b:${b.id}`, label: t(b.nameKey), icon: ICON[b.id] ?? '🏗', price: costText(b.cost), hint: t(b.hint), def: b };
+  return { id: `b:${b.id}`, get label() { return t(b.nameKey); }, icon: ICON[b.id] ?? '🏗', price: costText(b.cost), get hint() { return t(b.hint); }, def: b };
 }
 
 // Бункер ставит генератор карты - в меню стройки его нет
@@ -118,7 +118,7 @@ const GROUPS: Group[] = [
       { id: 'zoneA', label: 'Фермы', icon: '🌾', price: `${PRICES.zone} ¢/кл`, info: zoneInfo, hint: 'Еда. Лучше всего на плодородной земле' },
     ],
   },
-  { id: 'infra', label: 'Ток, вода, шахты', icon: '⚡', tip: 'Генераторы и насосные отдают ток и воду в сеть дорог; шахты добывают металл', tools: byCategory(['utility', 'industry']) },
+  { id: 'infra', label: 'Ток, вода, шахты', icon: '⚡', tip: 'Станции отдают ток и воду в сеть дорог; шахты добывают металл', tools: byCategory(['utility', 'industry']) },
   { id: 'transit', label: 'Транспорт', icon: '🚌', tools: [buildingTool(BUILDINGS.find((b) => b.id === 'bus_depot')!), { id: 'busStop', label: 'Остановка', icon: '🚏', hint: 'Клик по прямому участку дороги. Нужна свободная остановка из комплекта депо или купленная отдельно' }] },
   { id: 'services', label: 'Услуги', icon: '🏫', tip: 'Школа и лазарет помогают жителям, управление восстановления расчищает завалы после налётов', tools: BUILDINGS.filter((b) => b.service || b.id === 'recovery_office').map(buildingTool) },
   { id: 'xcom', label: 'XCOM', icon: '🛸', tip: 'Лаборатория, мастерская и радар - исследования, ремонт и раннее обнаружение НЛО', tools: byCategory(['xcom']) },
@@ -380,7 +380,7 @@ function Toolbar({ actions }: { actions: HudActions }) {
           : tool.value === 'expedition'
           ? <span>🎒 <b>Экспедиция</b> - выбери точку на карте: бойцы пойдут туда от бункера и откроют полосу тумана. Цена растёт с расстоянием</span>
           : placing
-          ? <span>{placing.icon} <b>{placing.name}</b> - щёлкни клетку на своей земле у дороги. Ток приходит по дороге от электростанции</span>
+          ? <span>{placing.icon} <b>{placing.name}</b> - щёлкни клетку на своей земле у дороги. Ток приходит по дороге от реактора</span>
           : <span>{current.icon} <b>{current.label}</b>{current.price ? ` · ${current.price}` : ''} - {current.hint}</span>}
         {tool.value !== 'inspect' && <button class="close" onClick={() => (tool.value = 'inspect')} title="Убрать инструмент (Esc)">×</button>}
       </div>

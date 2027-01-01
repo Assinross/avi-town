@@ -26,14 +26,14 @@ export function advice(v: ColonyView, h: AdviceCity): { text: string; go?: Advic
     const near = v.squads.filter((x) => x.reach[strike.target] <= due).sort((a, b) => b.power - a.power)[0];
     if (coming < gap && near) return { text: `Отправь отряд ${near.name} на ${strike.code}: +${near.power} к защите. Выбери отряд, затем участок`, go: 'map' };
     if (coming >= gap) return { text: `Отряд идёт на ${strike.code}: когда дойдёт, защиты хватит` };
-    if (target.idle.some((x) => x.includes(': нет тока'))) return { text: `Батарея на ${strike.code} без тока: соедини её дорогой с электростанцией` };
+    if (target.idle.some((x) => x.includes(': нет тока'))) return { text: `Батарея на ${strike.code} без тока: соедини её дорогой с реактором` };
     if (gun) return { text: `Поставь карту "${gun.name}" на ${strike.code} у дороги: не хватает ${gap} к защите` };
     if (v.canMobilize && h.money >= v.mobilizeCost && gap <= COLONY.mobilize.max - v.mobilized) return { text: `Участку ${strike.code} не хватает ${gap} к защите: добавь её за деньги кнопкой выше` };
   }
   if (h.money < 0) return { text: 'Ты в долгу. Не трать деньги, пока доход не закроет минус' };
   const price = (id: string) => BUILDING_BY_ID[id].cost.money ?? 0;
-  if (s.powerCap > 0 && s.powerUsed > s.powerCap * 0.9 && h.money >= price('plant')) return { text: 'Ток на исходе: нужна ещё одна электростанция у дороги', go: 'infra' };
-  if (s.waterCap > 0 && s.waterUsed > s.waterCap * 0.9 && h.money >= price('pump')) return { text: 'Вода на исходе: дома не растут. Нужна ещё одна насосная у дороги', go: 'infra' };
+  if (s.powerCap > 0 && s.powerUsed > s.powerCap * 0.9 && h.money >= price('plant')) return { text: 'Ток на исходе: нужен ещё один реактор у дороги', go: 'infra' };
+  if (s.waterCap > 0 && s.waterUsed > s.waterCap * 0.9 && h.money >= price('pump')) return { text: 'Вода на исходе: дома не растут. Нужна ещё одна ледовая станция у дороги', go: 'infra' };
   if (!lots('A')) return { text: 'Разметь фермы у дороги: жителям нужна еда', go: 'zones' };
   if (lots('C') + lots('I') === 0) return { text: 'Разметь торговлю или промзону у дороги: жителям нужна работа', go: 'zones' };
   const spare = h.summary.free;

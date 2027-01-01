@@ -13,6 +13,7 @@ import { roadTop, type CityMap } from '../cityMap';
 import { MODELS } from '../models';
 import { MAIN_X, MAIN_Z, mainStreets, signalJunction } from './main';
 import type { StreetGraph } from './graph';
+import { terrarium } from '../moon';
 import { hash, roundTree } from './tree';
 
 export { MAIN_X, MAIN_Z, mainStreets, signalJunction } from './main';
@@ -41,7 +42,7 @@ const TRIM = RADIUS - (0.5 - ROAD);
 /** Разметка: толщина над асфальтом. */
 const PAINT = 0.003;
 
-const COLOR = {
+const EARTH = {
   asphalt: 0x5f5d5a,
   walk: 0xb4b1aa,
   curb: 0xd8d6cf,
@@ -49,7 +50,10 @@ const COLOR = {
   axisYellow: 0xe0b63e,
   zebraYellow: 0xe6c24a,
   zebraWhite: 0xeeeae2,
-} as const;
+};
+/** Лунная дорога: спечённый реголит, холодные плиты обочин. */
+const MOON = { ...EARTH, asphalt: 0x59616c, walk: 0xaeb5bd, curb: 0xd9dee4, axisYellow: 0xe9bb45 };
+let COLOR = EARTH;
 
 const LIGHT_WARM = 0xffcf8f;
 const KAY = 0.5;
@@ -82,6 +86,7 @@ function drivewayRise(a: number, b: number): number {
 /** Клетка дороги лентой. false - улицы лентой выключены, клетку рисует плитка KayKit. */
 export function addStreet(g: GeoBuilder, w: World, graph: StreetGraph | undefined, x: number, y: number, cx: number, cz: number, crossing: boolean, ruins: boolean, driveways = 0): boolean {
   if (!ribbon) return false;
+  COLOR = w.colony ? MOON : EARTH;
   const road = (px: number, py: number) => isRoad(w, graph, px, py);
   const top = roadTop(), walk = top + RISE;
   g.box(cx, 0, cz, 1, top, 1, COLOR.asphalt);
@@ -161,7 +166,9 @@ export function addStreet(g: GeoBuilder, w: World, graph: StreetGraph | undefine
   for (const s of [-1, 1]) {
     const u = hasDriveway(s) ? 0.42 : 0.22;
     if (hash(x, y, s) < 0.2 || !clear(s, u, 0.16)) continue;
-    roundTree(g, at(u, s * 0.36), walk, x * 31 + y * 17 + s);
+    const [tx, tz] = at(u, s * 0.36);
+    if (w.colony) terrarium(g, tx, tz, walk, x * 31 + y * 17 + s);
+    else roundTree(g, [tx, tz], walk, x * 31 + y * 17 + s);
   }
   return true;
 }

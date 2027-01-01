@@ -11,6 +11,7 @@ import { PALETTE, pick } from './palette';
 import { addStreet, roundTree } from './streets';
 import { parkingCells } from './parking';
 import { brickHouse, brickWorkshop, clinicBuilding, cottageHouse, departmentStore, detailedBuildings, factoryHall, labBuilding, mineHead, outpostHangar, powerPlant, pumpStation, radarStation, schoolBuilding, shopFront, shopHouse, twoStoreyHouse, warehouse, xcomWorkshop } from './buildings';
+import { academy, hospital, iceWorks, moonArcade, moonCrater, moonFarm, moonHome, moonHouse, moonIndustry, moonLab, moonMall, moonMine, moonPeak, moonRadar, moonRocks, moonShop, moonSite, moonTower, moonWorkshop, outpostBase, reactor, repairBase, roverDepot, spaceport, turretBase } from './moon';
 import { apartmentYard } from './yards/apartment';
 import { farmTractor } from './yards/farm';
 import { houseYard, shopPlaza } from './yards/lots';
@@ -44,10 +45,11 @@ export function buildChunkGeometry(w: World, x0: number, y0: number, n: number, 
       }
       if (skip?.(t)) continue;
       const top = t.terrain === 'water' ? WATER_TOP : 0;
-      g.box(cx, -0.6, cz, 1, 0.6 + top, 1, PALETTE.dirtSide, 0, groundColor(t, !!w.civic, w.colony ? lunarColor(w, t, x, y) : null));
+      g.box(cx, -0.6, cz, 1, 0.6 + top, 1, w.colony ? 0x9fb0bf : PALETTE.dirtSide, 0, groundColor(t, !!w.civic, w.colony ? lunarColor(w, t, x, y) : null));
       if (w.colony && sectorAt(w, x, y) < 0) { addPeak(g, w, t.variant, x, y); continue; }
-      addTerrainDetail(g, t, cx, cz);
-      if (w.colony && t.object === 'none' && t.terrain === 'wasteland' && t.variant % 19 === 0) addCrater(g, t.variant, cx, cz);
+      if (w.colony && t.terrain === 'rock') { if (t.object === 'none') moonRocks(g, t.variant, cx, cz, w.colony.sectors[sectorAt(w, x, y)]?.kind === 'ore'); }
+      else addTerrainDetail(g, t, cx, cz);
+      if (w.colony && t.object === 'none' && t.terrain === 'wasteland' && t.variant % 19 === 0) moonCrater(g, t.variant, cx, cz);
       addObject(g, w, t, x, y, cx, cz, map);
       const camp = t.object === 'none' ? w.civic?.camps[y * w.size + x] : undefined;
       if (camp) {
@@ -80,6 +82,9 @@ const SECTOR_DUST: Record<SectorKind, number> = {
   home: 0xa8aaae, nest: 0x8b9676, plain: 0xa3a09a, ice: 0xb6cbd8, ore: 0xa07c68, sun: 0xc6b98d, crater: 0x74757c, signal: 0x9b90b4, helium: 0x7db3ad,
 };
 
+const MOON_ZONE = { R: 0xd39a78, C: 0x7fa8c8, I: 0xc9b46a, A: 0x8fae78 } as const;
+const blend = (a: number, b: number, k: number) => [16, 8, 0].reduce((out, s) => out | (Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k) << s), 0);
+
 function lunarColor(w: World, t: Tile, x: number, y: number): number | null {
   const base = LUNAR[t.terrain];
   if (!base || t.terrain === 'water') return base ?? null;
@@ -92,6 +97,9 @@ function lunarColor(w: World, t: Tile, x: number, y: number): number | null {
 }
 
 function groundColor(t: Tile, peaceful: boolean, lunar: number | null): number {
+  // На Луне размеченная земля - та же пыль, слегка в цвет зоны
+  if (lunar !== null && t.object === 'zone' && t.zone) return blend(lunar, MOON_ZONE[t.zone], 0.5);
+  if (lunar !== null && t.object === 'building') return lunar;
   if (t.object === 'zone' && t.zone) return PALETTE.zoneLot[t.zone];
   if (t.object === 'building') return PALETTE.yard;
   if (t.object === 'crash') return PALETTE.scorch;
@@ -129,24 +137,11 @@ function addTerrainDetail(g: GeoBuilder, t: Tile, cx: number, cz: number) {
   }
 }
 
-/** Клетка гор: скала с соседними сливается в хребет. У края участка скала уже и не заходит на землю под стройку. */
+/** Клетка гор: у края участка скала уже и не заходит на землю под стройку. */
 function addPeak(g: GeoBuilder, w: World, v: number, x: number, y: number) {
-  const cx = x + 0.5, cz = y + 0.5;
   let edge = false;
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (tileAt(w, x + dx, y + dy) && sectorAt(w, x + dx, y + dy) >= 0) edge = true;
-  const spread = edge ? 0 : 1;
-  const h = 0.55 + rnd(v, 60) * 0.95;
-  const at = (dx: number, dz: number, rot: number) => new THREE.Matrix4().makeRotationY(rot).setPosition(cx + dx, 0, cz + dz);
-  g.cylinder(at((rnd(v, 61) - 0.5) * 0.3 * spread, (rnd(v, 62) - 0.5) * 0.3 * spread, rnd(v, 63) * 3), edge ? 0.5 : 0.72, h, pick([0x7d7b7f, 0x88868a, 0x737176], v), 6, 0xc9c6c2, 0.12);
-  g.cylinder(at((rnd(v, 64) - 0.5) * (edge ? 0.4 : 0.8), (rnd(v, 65) - 0.5) * (edge ? 0.4 : 0.8), rnd(v, 66) * 3), edge ? 0.3 : 0.42, h * 0.5, 0x6b696e, 5, 0x918e90, 0.08);
-}
-
-/** Мелкий кратер: пологий вал и тёмное дно. */
-function addCrater(g: GeoBuilder, v: number, cx: number, cz: number) {
-  const r = 0.2 + rnd(v, 50) * 0.24;
-  const at = (y: number) => new THREE.Matrix4().makeTranslation(cx, y, cz);
-  g.cylinder(at(0), r, 0.05, 0xaeaba6, 14, 0xc2bfba, r * 0.8);
-  g.cylinder(at(0.05), r * 0.66, 0.004, 0x66646a, 14);
+  moonPeak(g, v, x + 0.5, y + 0.5, edge);
 }
 
 /** Поворот фасада к ближайшей дороге: 0 - к +z, 1 - к +x, 2 - к -z, 3 - к -x. */
@@ -273,15 +268,21 @@ function addZoneBuilding(g: GeoBuilder, w: World, t: Tile, x: number, y: number,
     if (t.root === y * w.size + x) addLot(g, w, t.root);
     return;
   }
+  if (t.build > 0 && w.colony) return moonSite(g, o, 1, 1, 1 - t.build / ZONE_BUILD_DAYS[t.level], v);
   if (t.build > 0) return addSite(g, 1, 1 - t.build / ZONE_BUILD_DAYS[t.level], t.level + 1, v, cx, cz);
   if (t.level === 0) {
     // Пустой участок: колышки по углам
     for (const [u, f] of [[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) {
       const [px, pz] = o.at(u, f);
-      g.box(px, 0, pz, 0.04, 0.1, 0.04, PALETTE.stake);
+      g.box(px, 0, pz, w.colony ? 0.025 : 0.04, w.colony ? 0.07 : 0.1, w.colony ? 0.025 : 0.04, w.colony ? 0xe4e8ec : PALETTE.stake);
     }
-    if (detailedBuildings()) wasteLot(g, v, o);
+    if (w.colony) moonLot(g, v, o);
+    else if (detailedBuildings()) wasteLot(g, v, o);
     return;
+  }
+  if (w.colony) {
+    if (t.zone === 'I') return moonIndustry(g, o, t.level, v);
+    if (t.zone === 'A') return moonFarm(g, o, t.level, v);
   }
   switch (t.zone) {
     case 'R': return residential(g, t.level, v, o);
@@ -292,6 +293,21 @@ function addZoneBuilding(g: GeoBuilder, w: World, t: Tile, x: number, y: number,
 }
 
 type Orient = ReturnType<typeof oriented>;
+
+/** Размеченная клетка на Луне: колея лунохода, у части клеток - флажок или ящик с припасами. */
+function moonLot(g: GeoBuilder, v: number, o: Orient) {
+  const put = (u: number, f: number, y: number, su: number, sy: number, sf: number, color: number) => {
+    const [x, z] = o.at(u, f);
+    g.box(x, y, z, su, sy, sf, color, o.rot);
+  };
+  if (v % 5 === 0) {
+    put(-0.36, 0.3, 0, 0.014, 0.2, 0.014, 0xd8dde3);
+    put(-0.3, 0.3, 0.14, 0.11, 0.06, 0.008, 0xe8833a);
+  } else if (v % 5 === 2) {
+    put(0.24, -0.2, 0, 0.13, 0.08, 0.1, 0xd8a845);
+    put(0.24, -0.2, 0.03, 0.135, 0.014, 0.105, 0x56606c);
+  }
+}
 
 /**
  * Пустырь свободной клетки зоны (plan.md 010, этап 8): пучки высокой травы, у половины - дикий куст
@@ -413,7 +429,7 @@ export interface ActivityYard {
 /** Дворы и скверы готовых участков из деталей - размещение совпадает с addLot. */
 export function activityYards(w: World): ActivityYard[] {
   const out: ActivityYard[] = [];
-  if (!detailedBuildings()) return out;
+  if (!detailedBuildings() || w.colony) return out; // у лунных домов дворов под открытым небом нет
   w.tiles.forEach((t, i) => {
     if (t.build > 0 || !usesLots(t) || t.root !== i || !w.explored[i]) return;
     const c = lotCenter(w, i);
@@ -442,6 +458,7 @@ function addLot(g: GeoBuilder, w: World, root: number) {
   const { s } = c;
   const cx = c.x, cz = c.y;
   if (demolishing(t)) return addDemolition(g, oriented(cx, cz, FACE_OF_DIR[s.dir]), s.w, s.d, v);
+  if (t.build > 0 && w.colony) return moonSite(g, oriented(cx, cz, FACE_OF_DIR[s.dir]), s.w, s.d, 1 - t.build / ZONE_BUILD_DAYS[t.level], v);
   if (t.build > 0) return addSite(g, Math.min(s.w, s.d), 1 - t.build / ZONE_BUILD_DAYS[t.level], t.level + 1, v, cx, cz);
   const o = oriented(cx, cz, FACE_OF_DIR[s.dir]);
   // Клетка участка в локальных координатах: u - вдоль улицы, f - к улице (передний ряд f > 0)
@@ -451,6 +468,10 @@ function addLot(g: GeoBuilder, w: World, root: number) {
   };
   const front = (s.d - 1) / 2, back = -(s.d - 1) / 2, side = (s.w - 1) / 2;
   const flip = v & 1 ? 1 : -1;
+  if (w.colony) {
+    if (t.zone === 'R') return (t.level === 1 ? moonHome : t.level === 2 ? moonHouse : moonTower)(g, o, v);
+    if (t.zone === 'C') return (t.level === 1 ? moonShop : t.level === 2 ? moonArcade : moonMall)(g, o, v);
+  }
   for (const [u, f] of parkingCells(s, t.zone!, t.level, v, detailedBuildings())) {
     const p = cell(u, f);
     addParking(g, v, p.o);
@@ -1314,14 +1335,43 @@ function addRecoveryOffice(g: GeoBuilder, x: number, z: number, level: number) {
   }
 }
 
+/** Здания с лунным обликом; false - рецепт общий с мирным городом. */
+function moonBuilding(g: GeoBuilder, id: string, t: Tile, w: World, x: number, z: number): boolean {
+  const o = oriented(x, z, buildingFrontage(w, t.root, BUILDING_BY_ID[id].size).face);
+  const seed = x * 9.1 + z;
+  switch (id) {
+    case 'bunker': spaceport(g, o, seed); return true;
+    case 'plant': reactor(g, o, seed); return true;
+    case 'pump': iceWorks(g, o, seed); return true;
+    case 'mine': moonMine(g, o, seed); return true;
+    case 'school': academy(g, o, seed); addMunicipalUpgradeSign(g, x, z, t.level, 0x5095d0); return true;
+    case 'clinic': hospital(g, o, seed); addMunicipalUpgradeSign(g, x, z, t.level, 0xdc5b5b); return true;
+    case 'recovery_office': repairBase(g, o, t.level, seed); return true;
+    case 'outpost': outpostBase(g, o, seed); return true;
+    case 'lab': case 'lab2': case 'lab3': moonLab(g, o, BUILDING_BY_ID[id].labTier ?? 1, seed); return true;
+    case 'workshop': moonWorkshop(g, o, seed); return true;
+    case 'radar': moonRadar(g, o, seed); return true;
+    case 'bus_depot': roverDepot(g, o, seed); return true;
+    default: {
+      if (!BUILDING_BY_ID[id].aa) return false;
+      const ring: Record<string, number> = { aa_laser: PALETTE.laser, aa_plasma: PALETTE.plasma, aa_fusion: PALETTE.fusion };
+      turretBase(g, o, ring[id] ?? 0xe8833a, seed);
+      addWeapon(g, id, x, z, 0xd3d8de);
+      return true;
+    }
+  }
+}
+
 function addBuilding(g: GeoBuilder, t: Tile, cx: number, cz: number, w: World) {
   const def = BUILDING_BY_ID[t.def!];
   if (!def) return;
   // Центр здания: у 2x2 - угол между четырьмя клетками
   const off = (def.size - 1) / 2;
   const x = cx + off, z = cz + off;
+  if (t.build > 0 && w.colony) return moonSite(g, oriented(x, z, buildingFrontage(w, t.root, def.size).face), def.size, def.size, 1 - t.build / buildDaysOf(w, def), t.variant);
   if (t.build > 0) return addSite(g, def.size, 1 - t.build / buildDaysOf(w, def), def.size * 2, t.variant, x, z);
-  switch (def.id) {
+  const lunar = w.colony ? moonBuilding(g, def.id, t, w, x, z) : false;
+  if (!lunar) switch (def.id) {
     case 'plant': addPlant(g, x, z); break;
     case 'pump': addPump(g, t.variant, x, z); break;
     case 'mine': addMine(g, x, z); break;
@@ -1340,7 +1390,7 @@ function addBuilding(g: GeoBuilder, t: Tile, cx: number, cz: number, w: World) {
     case 'outpost': addOutpost(g, x, z); break;
     default: if (def.aa) addAntiAir(g, def.id, x, z);
   }
-  strategicMarking(g, def.id, x, z, def.size);
+  if (!lunar) strategicMarking(g, def.id, x, z, def.size);
   // Повреждения: копоть на крыше и обломки вокруг.
   // Глубина повреждений читается по нескольким стадиям без дополнительных материалов.
   if (t.hp < def.hp) {
@@ -1390,7 +1440,8 @@ export function constructionSites(w: World): ConstructionSite[] {
       out.push({ root: i, cx: x + 0.5 + off, cz: y + 0.5 + off, size: def.size, progress: 1 - t.build / buildDaysOf(w, def), floors: def.size * 2, v: t.variant });
     }
   });
-  return out;
+  // На Луне клетку печатает портал (moon/site.ts), кран нужен только большим стройкам
+  return w.colony ? out.filter((s) => s.size > 1) : out;
 }
 
 /**
@@ -1781,22 +1832,27 @@ function addAntiAir(g: GeoBuilder, id: string, cx: number, cz: number) {
   g.box(cx + 0.32, 0.05, cz - 0.32, 0.025, 0.36, 0.025, PALETTE.metal[0]);
   g.cylinder(pose(cx + 0.32, 0.41, cz - 0.32, 0.6, 0.9), 0.07, 0.015, PALETTE.dish, 10);
   g.light('beacon', cx + 0.32, 0.42, cz - 0.32, 0, cx * 8.3 + cz, LIGHT_BEACON, 0.05, 0.05, 1);
+  addWeapon(g, id, cx, cz, PALETTE.military);
+}
+
+/** Орудие на поворотном столе: вид оружия - по зданию, armor - цвет брони. */
+function addWeapon(g: GeoBuilder, id: string, cx: number, cz: number, armor: number) {
   const L = pose(cx, 0.26, cz, 0, id === 'aa_avalanche' ? 0.75 : 0.85);
   switch (id) {
     case 'aa_avalanche': { // пакет ракет "Лавина": два контейнера по четыре трубы, красные носы
       for (const dx of [-0.075, 0.075]) {
-        g.boxM(local(L, dx, -0.12, 0), 0.13, 0.4, 0.17, PALETTE.military);
+        g.boxM(local(L, dx, -0.12, 0), 0.13, 0.4, 0.17, armor);
         for (const tx of [-0.03, 0.03]) for (const tz of [-0.04, 0.04]) g.cylinder(local(L, dx + tx, 0.28, tz), 0.024, 0.04, PALETTE.danger, 6);
       }
       break;
     }
     case 'aa_phoenix': { // спаренная пушка: казённик, два длинных ствола с дульными тормозами
-      g.boxM(local(L, 0, -0.1, 0), 0.2, 0.22, 0.18, PALETTE.military);
+      g.boxM(local(L, 0, -0.1, 0), 0.2, 0.22, 0.18, armor);
       for (const dx of [-0.05, 0.05]) {
         g.cylinder(local(L, dx, 0.12, 0), 0.02, 0.42, PALETTE.metal[1], 6);
         g.cylinder(local(L, dx, 0.5, 0), 0.032, 0.06, PALETTE.soot, 6);
       }
-      g.box(cx - 0.28, 0.05, cz - 0.28, 0.14, 0.1, 0.1, PALETTE.military, 0.3, PALETTE.hazard); // ящик со снарядами
+      g.box(cx - 0.28, 0.05, cz - 0.28, 0.14, 0.1, 0.1, armor, 0.3, PALETTE.hazard); // ящик со снарядами
       break;
     }
     case 'aa_laser': { // лазер: корпус, светящиеся кольца фокусировки, линза
@@ -1808,7 +1864,7 @@ function addAntiAir(g: GeoBuilder, id: string, cx: number, cz: number) {
       break;
     }
     case 'aa_plasma': { // плазма: массивный казённик, ствол в катушках, баки с плазмой
-      g.boxM(local(L, 0, -0.14, 0), 0.22, 0.3, 0.22, PALETTE.military);
+      g.boxM(local(L, 0, -0.14, 0), 0.22, 0.3, 0.22, armor);
       g.cylinder(local(L, 0, 0.14, 0), 0.055, 0.32, PALETTE.metal[1], 10);
       for (const y of [0.18, 0.26, 0.34]) g.cylinder(local(L, 0, y, 0), 0.085, 0.025, PALETTE.plasma, 10);
       g.cylinder(local(L, 0, 0.46, 0), 0.07, 0.04, PALETTE.plasma, 10);
@@ -1818,7 +1874,7 @@ function addAntiAir(g: GeoBuilder, id: string, cx: number, cz: number) {
       break;
     }
     default: { // фьюжн: высокий пилон, ускоритель с сияющим ядром и кольцом
-      g.cylinder(pose(cx, 0.13, cz), 0.1, 0.12, PALETTE.military, 12);
+      g.cylinder(pose(cx, 0.13, cz), 0.1, 0.12, armor, 12);
       const F = pose(cx, 0.32, cz, 0, 0.8);
       g.boxM(local(F, 0, -0.16, 0), 0.28, 0.46, 0.24, PALETTE.metal[1]);
       for (const dx of [-0.145, 0.145]) g.boxM(local(F, dx, -0.1, 0), 0.012, 0.36, 0.08, PALETTE.fusion);

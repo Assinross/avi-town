@@ -15,9 +15,10 @@ import { BattleView } from './battleView';
 import { Pedestrians, type Blast } from './pedestrians';
 import { YardLife } from './yardLife';
 import { Construction } from './construction';
-import { CIVILIAN_NAMES } from './civilians';
+import { CIVILIAN_NAMES, setSpacesuits } from './civilians';
 import { OutlineRenderer } from './outline';
 import { patchyGrass } from './grass';
+import { moonSoil } from './moon';
 import { PALETTE } from './palette';
 import { RaidView } from './raidView';
 import { DamageView } from './damageView';
@@ -271,7 +272,10 @@ export class SceneView {
 
   /** Над планетой - чёрное небо, над городом - обычное. */
   private setSky() {
-    this.daySky.setHex(this.world.colony ? 0x232a38 : PALETTE.sky);
+    const moon = !!this.world.colony;
+    this.daySky.setHex(moon ? 0x232a38 : PALETTE.sky);
+    setSpacesuits(moon);
+    this.traffic.setMoon(moon);
   }
 
   setOverlay(mode: Overlay) {
@@ -439,6 +443,7 @@ export class SceneView {
     this.hemi.groundColor.setHex(moon ? 0xa9abb2 : HEMI_GROUND).lerp(this.color.setHex(NIGHT_GROUND), dark);
     this.sun.intensity = SUN - dusk * 1.9 - dark * (SUN - NIGHT_SUN_LEVEL);
     this.sun.color.setHex(moon ? 0xfff3e2 : SUN_COLOR).lerp(this.color.setHex(0xff9a6a), m).lerp(this.color.setHex(LOW_SUN), warm * 0.7).lerp(this.moonColor, dark);
+    moonSoil.update(moon, this.tmpDir.subVectors(this.sun.target.position, this.sun.position));
     this.fog.color.copy(this.scene.background as THREE.Color);
     // Туман сгущается только в бою: ночной город остаётся виден целиком
     const night = this.night;

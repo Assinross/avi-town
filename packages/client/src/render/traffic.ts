@@ -16,7 +16,7 @@ import { GeoBuilder } from './builder';
 import { driveLane, STREET_LANE, type Lane } from './lanes';
 import type { LaneChange } from './laneGraph';
 import type { ParkingSpot } from './parking';
-import { ambulanceGeometry, busGeometry, dumpGeometry, pickupGeometry, shelterGeometry, vanGeometry } from './vehicles';
+import { ambulanceGeometry, busGeometry, moonBusGeometry, roverGeometry, dumpGeometry, pickupGeometry, shelterGeometry, vanGeometry } from './vehicles';
 import { MODELS, type ModelName } from './models';
 
 /** hour - час от начала игровых суток: 6..30, ночь после полуночи - 24..30. */
@@ -186,6 +186,8 @@ export class Traffic {
   private now = DAY_START_HOUR;
   private waiting = new Map<number, number[]>();
   private crowd: SkinnedHandle[] = [];
+  private earth: THREE.BufferGeometry[] = [];
+  private moon: THREE.BufferGeometry[] | null = null;
   private refill = 0;
   private blinkPhase = 0;
   /** Когда последний раз писали о сработавшем предохранителе (игровое время). */
@@ -201,6 +203,7 @@ export class Traffic {
       return g.build();
     });
     geos.push(truckGeometry(top), vanGeometry(top), pickupGeometry(top), dumpGeometry(top), busGeometry(top), ambulanceGeometry(top));
+    this.earth = geos;
     for (const geo of geos) {
       const m = new THREE.InstancedMesh(geo, material, maxCars * 2 + 32);
       m.count = 0;
@@ -217,6 +220,19 @@ export class Traffic {
     this.shelters.count = 0;
     this.shelters.castShadow = true;
     this.group.add(this.shelters);
+  }
+
+  /** На Луне вместо земных машин - луноходы; порядок моделей тот же, что у CAR_MODELS и за ними. */
+  setMoon(on: boolean) {
+    if (on && !this.moon) {
+      const top = roadTop();
+      const rover = (color: number, cargo: Parameters<typeof roverGeometry>[2]) => roverGeometry(top, color, cargo);
+      this.moon = [
+        rover(0xe8833a, 'seats'), rover(0x4a7bd6, 'seats'), rover(0xeceff2, 'crate'), rover(0xe9bb45, 'seats'), rover(0x2fa79f, 'seats'),
+        rover(0xe9bb45, 'crate'), rover(0xeceff2, 'tank'), rover(0xe8833a, 'crate'), rover(0xe9bb45, 'ore'), moonBusGeometry(top), rover(0xf4f6f8, 'medic'),
+      ];
+    }
+    this.meshes.forEach((m, i) => { m.geometry = on ? this.moon![i] : this.earth[i]; });
   }
 
   /** Новый мир (загрузка, новая игра): все машины и семьи заново. */

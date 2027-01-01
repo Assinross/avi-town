@@ -104,6 +104,41 @@ export function busGeometry(top: number): THREE.BufferGeometry {
   return g.build();
 }
 
+/** Луноход: шесть колёс, кабина-пузырь, груз за кабиной. Габариты - как у земных машин той же длины. */
+export function roverGeometry(top: number, color: number, cargo: 'seats' | 'crate' | 'tank' | 'ore' | 'medic'): THREE.BufferGeometry {
+  const g = new GeoBuilder();
+  const y = top + 0.035, w = 0.14;
+  wheels(g, top, w, [0.1, 0, -0.1]);
+  g.box(0, y, 0, w * 0.86, 0.022, 0.28, 0x8f99a4);
+  g.box(0, y + 0.022, 0.085, w * 0.82, 0.07, 0.1, color, 0, 0xeceff2);
+  g.box(0, y + 0.04, 0.136, w * 0.7, 0.045, 0.006, GLASS);
+  for (const s of [-1, 1]) g.box(s * w * 0.415, y + 0.045, 0.085, 0.004, 0.035, 0.07, GLASS);
+  const back = (sx: number, sy: number, sz: number, c: number, t = c) => g.box(0, y + 0.022, -0.06, sx, sy, sz, c, 0, t);
+  if (cargo === 'seats') { back(w * 0.8, 0.05, 0.15, 0xeceff2, 0x24427c); g.box(0, y + 0.03, -0.06, w * 0.82, 0.012, 0.152, color); }
+  if (cargo === 'crate') { back(w * 0.8, 0.075, 0.16, 0xd8a845); g.box(0, y + 0.05, -0.06, w * 0.82, 0.014, 0.162, 0x56606c); }
+  if (cargo === 'ore') { back(w * 0.86, 0.045, 0.16, color, 0x6b4a3e); g.box(0, y + 0.06, -0.06, w * 0.55, 0.03, 0.1, 0x8a5f4c); }
+  if (cargo === 'medic') { back(w * 0.84, 0.085, 0.17, 0xf4f6f8); g.box(0, y + 0.107, -0.06, 0.07, 0.004, 0.022, 0xd2513f); g.box(0, y + 0.107, -0.06, 0.022, 0.004, 0.07, 0xd2513f); }
+  if (cargo === 'tank') g.lathe(new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, y + 0.065, -0.06), [[0, -0.085], [0.045, -0.07], [0.045, 0.07], [0, 0.085]], 8, [color, 0xeceff2, color]);
+  g.box(-w * 0.35, y + 0.09, 0.045, 0.006, 0.09, 0.006, 0x8f99a4);
+  lamps(g, y + 0.012, 0.142, w * 0.8);
+  return g.build();
+}
+
+/** Лунобус: длинная капсула с лентой окон. */
+export function moonBusGeometry(top: number): THREE.BufferGeometry {
+  const g = new GeoBuilder();
+  const y = top + 0.035, w = 0.15, len = 0.5;
+  wheels(g, top, w, [0.17, 0, -0.17]);
+  g.box(0, y, 0, w, 0.05, len, 0xeceff2);
+  g.box(0, y + 0.05, 0, w * 0.96, 0.065, len * 0.97, 0xeceff2);
+  windowBand(g, y + 0.06, 0, w * 0.97, len - 0.07, 0.045);
+  g.box(0, y + 0.115, 0, w * 0.8, 0.025, len * 0.92, 0x2fa79f, 0, 0xeceff2);
+  g.box(0, y + 0.05, len / 2 - 0.006, w * 0.8, 0.06, 0.008, GLASS);
+  g.box(0, y + 0.02, 0, w + 0.006, 0.014, len + 0.002, 0x2fa79f);
+  lamps(g, y + 0.01, len / 2 + 0.001, w);
+  return g.build();
+}
+
 /**
  * Павильон остановки: задняя стенка-стекло, крыша на двух стойках, скамья, табличка.
  * Стоит на тротуаре спиной к зданиям, лицом к улице (+z).

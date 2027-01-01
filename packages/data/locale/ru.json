@@ -1,4 +1,10 @@
 {
+  "moon.own.building.bunker": "Космопорт",
+  "moon.own.building.plant": "Реактор",
+  "moon.own.building.pump": "Ледовая станция",
+  "moon.own.hint.plant": "2x2 у дороги. 600 ед. тока в сеть дорог",
+  "moon.own.hint.pump": "Плавит лёд в воду: рядом со льдом - 400 ед., вдали - 120",
+  "moon.own.building.radar": "Радар",
   "own.building.plant": "Генератор",
   "own.building.pump": "Насосная",
   "own.building.mine": "Шахта",

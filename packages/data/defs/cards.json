@@ -23,7 +23,7 @@
   { "id": "fortress", "name": "Круговая оборона", "icon": "🏰", "kind": "policy", "cost": { "money": 900 }, "mod": { "defense": 2 }, "text": "Защита всех участков +{mod.defense}" },
   { "id": "ice_export", "name": "Экспорт льда", "icon": "🧊", "kind": "policy", "cost": { "money": 600 }, "mod": { "perSector": { "ice": 70 } }, "text": "+{mod.perSector.ice} ¢ в день за каждый участок льда" },
   { "id": "ore_cartel", "name": "Рудный картель", "icon": "⛓", "kind": "policy", "cost": { "money": 700 }, "mod": { "perSector": { "ore": 100 } }, "text": "+{mod.perSector.ore} ¢ в день за каждый участок руды" },
-  { "id": "solar_grid", "name": "Солнечная сеть", "icon": "🌞", "kind": "policy", "cost": { "money": 600 }, "mod": { "powerPct": 50, "perSector": { "sun": 40 } }, "text": "Электростанции +{mod.powerPct}%. +{mod.perSector.sun} ¢ в день за каждый гребень света" },
+  { "id": "solar_grid", "name": "Солнечная сеть", "icon": "🌞", "kind": "policy", "cost": { "money": 600 }, "mod": { "powerPct": 50, "perSector": { "sun": 40 } }, "text": "Реакторы +{mod.powerPct}%. +{mod.perSector.sun} ¢ в день за каждый гребень света" },
   { "id": "hydroponics", "name": "Гидропоника", "icon": "🥬", "kind": "policy", "cost": { "money": 500 }, "mod": { "food": 40, "happiness": 6 }, "text": "+{mod.food} еды в день, довольство +{mod.happiness}" },
   { "id": "decoder", "name": "Дешифровка", "icon": "🧬", "kind": "policy", "cost": { "money": 800 }, "mod": { "data": 1, "offer": 1 }, "text": "+{mod.data} к данным за рейс. В грузе на одну карту больше" }
 ]
