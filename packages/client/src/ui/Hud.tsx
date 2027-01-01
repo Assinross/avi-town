@@ -103,7 +103,7 @@ function buildingTool(b: BuildingDef): ToolDef {
 
 // Бункер ставит генератор карты - в меню стройки его нет
 const byCategory = (cats: string[]) => BUILDINGS.filter((b) => cats.includes(b.category) && !b.service && !b.fixed).map(buildingTool);
-const zoneInfo = `стройка ${ZONE_BUILD_DAYS[1]}-${ZONE_BUILD_DAYS[3]} дн. на уровень`;
+const zoneTime = `Стройка ${ZONE_BUILD_DAYS[1]}-${ZONE_BUILD_DAYS[3]} дн. на уровень`;
 
 const GROUPS: Group[] = [
   { id: 'inspect', label: 'Осмотр', icon: '🔍', tools: [{ id: 'inspect', label: 'Осмотр', icon: '🔍', hint: 'Щелчок по клетке - карточка' }] },
@@ -112,10 +112,10 @@ const GROUPS: Group[] = [
   ] },
   {
     id: 'zones', label: 'Зоны', icon: '🏘', tip: 'Разметь землю под жильё, торговлю, промзону или фермы - дома построятся сами', tools: [
-      { id: 'zoneR', label: 'Жильё', icon: '🏠', price: `${PRICES.zone} ¢/кл`, info: zoneInfo, hint: 'Тяни прямоугольник. Дом встаёт у дороги, его участок растёт вглубь квартала' },
-      { id: 'zoneC', label: 'Торговля', icon: '🏪', price: `${PRICES.zone} ¢/кл`, info: zoneInfo, hint: 'Рабочие места и налоги, нужны жители. Магазины у дороги, рядом парковки' },
-      { id: 'zoneI', label: 'Промзона', icon: '🏗', price: `${PRICES.zone} ¢/кл`, info: zoneInfo, hint: 'На камнях и заражённой земле добывает металл; загрязняет жильё' },
-      { id: 'zoneA', label: 'Фермы', icon: '🌾', price: `${PRICES.zone} ¢/кл`, info: zoneInfo, hint: 'Еда. Лучше всего на плодородной земле' },
+      { id: 'zoneR', label: 'Жильё', icon: '🏠', price: `${PRICES.zone} ¢/кл`, info: 'Люди и налоги. Нужны ток, вода, еда', hint: 'Тяни прямоугольник. Дом встаёт у дороги, его участок растёт вглубь квартала' },
+      { id: 'zoneC', label: 'Торговля', icon: '🏪', price: `${PRICES.zone} ¢/кл`, info: 'Работа и налоги. Место - у дороги возле домов', hint: 'Рабочие места и налоги, нужны жители. Магазины у дороги, рядом парковки' },
+      { id: 'zoneI', label: 'Промзона', icon: '🏗', price: `${PRICES.zone} ¢/кл`, info: 'Много работы, на камнях - металл. Грязнит жильё рядом', hint: 'На камнях и заражённой земле добывает металл; загрязняет жильё' },
+      { id: 'zoneA', label: 'Фермы', icon: '🌾', price: `${PRICES.zone} ¢/кл`, info: 'Еда для жителей', hint: 'Еда. Лучше всего на плодородной земле' },
     ],
   },
   { id: 'infra', label: 'Ток, вода, шахты', icon: '⚡', tip: 'Станции отдают ток и воду в сеть дорог; шахты добывают металл', tools: byCategory(['utility', 'industry']) },
@@ -240,19 +240,31 @@ function TopBar({ actions }: { actions: HudActions }) {
   );
 }
 
+/** На Луне улица к разметке прокладывается сама - подсказки короче, чем в мирном городе. */
+const MOON_HINT: Partial<Record<Tool, string>> = {
+  zoneR: 'Тяни прямоугольник. Улица проложится сама, она видна жёлтым',
+  zoneC: 'Тяни прямоугольник возле домов: магазинам нужны покупатели',
+  zoneI: 'Тяни прямоугольник подальше от жилья. На камнях добывает металл',
+  zoneA: 'Тяни прямоугольник. Больше всего еды на богатом грунте - это бурые пятна',
+};
+const ZONE_KEY: Record<string, 'R' | 'C' | 'I' | 'A'> = { zoneR: 'R', zoneC: 'C', zoneI: 'I', zoneA: 'A' };
+
 function ToolCard({ x, h }: { x: ToolDef; h: HudState }) {
   const d = x.def;
   const locked = d ? lockReason(d, h) : null;
   const lack = d && !locked ? shortage(d, h) : null;
   // В колонии на кнопке - снимок того, что построится
   const art = h.colony && !locked ? cardArt.value[d ? d.id : x.id] : undefined;
+  // Чего сейчас не хватает городу: видно до выбора зоны
+  const wanted = x.id in ZONE_KEY && h.stats.demand[ZONE_KEY[x.id]] > 0;
   const pick = () => {
     tool.value = x.id;
     drawer.value = null;
   };
   return (
-    <button class={`bcard ${tool.value === x.id ? 'active' : ''} ${locked ? 'locked' : ''}`} disabled={!!locked} onClick={pick} title={locked ? undefined : x.hint}>
+    <button class={`bcard ${tool.value === x.id ? 'active' : ''} ${locked ? 'locked' : ''}`} disabled={!!locked} onClick={pick} title={locked ? undefined : x.id in ZONE_KEY ? `${(h.colony && MOON_HINT[x.id]) || x.hint}. ${zoneTime}` : x.hint}>
       {art ? <img class="cart" src={art} alt="" draggable={false} /> : <span class="bicon">{locked ? '🔒' : x.icon}</span>}
+      {wanted && <em class="wanted">нужно сейчас</em>}
       {locked ? (
         // Неизученное: характеристики скрыты до исследования
         <>
@@ -369,7 +381,7 @@ function Toolbar({ actions }: { actions: HudActions }) {
   return (
     <div class="toolbar" style={{ maxHeight: `calc(100dvh - ${topbarBottom.value + 16}px)` }}>
       {open && (
-        <div class="panel drawer">
+        <div class={`panel drawer ${h.colony ? 'snug' : ''}`}>
           <div class="card-head"><b>{open.icon} {open.label}</b><button class="close" onClick={() => (drawer.value = null)}>×</button></div>
           <div class="bcards">{shown.map((x) => <ToolCard x={x} h={h} />)}</div>
           {hiddenCount > 0 && <div class="muted">Ещё зданий: {hiddenCount}. Откроются после исследований.</div>}
@@ -383,7 +395,7 @@ function Toolbar({ actions }: { actions: HudActions }) {
           ? <span>🎒 <b>Экспедиция</b> - выбери точку на карте: бойцы пойдут туда от бункера и откроют полосу тумана. Цена растёт с расстоянием</span>
           : placing
           ? <span>{placing.icon} <b>{placing.name}</b> - щёлкни клетку на своей земле у дороги. Ток приходит по дороге от реактора</span>
-          : <span>{current.icon} <b>{current.label}</b>{current.price ? ` · ${current.price}` : ''} - {current.hint}</span>}
+          : <span>{current.icon} <b>{current.label}</b>{current.price ? ` · ${current.price}` : ''} - {(h.colony && MOON_HINT[current.id]) || current.hint}</span>}
         {tool.value !== 'inspect' && <button class="close" onClick={() => (tool.value = 'inspect')} title="Убрать инструмент (Esc)">×</button>}
       </div>
       <div class={`panel bottom ${h.colony ? 'one-row' : ''}`}>
@@ -1181,7 +1193,7 @@ function HudBody({ actions }: { actions: HudActions }) {
       <div class="topstack" style={{ top: `${topbarBottom.value + 8}px`, bottom: `${toolbarHeight.value + 8}px` }}>
         <TopBar actions={actions} />
         {!cityPanelOpen && !drawer.value && <CampaignPanel actions={actions} />}
-        {!cityPanelOpen && !drawer.value && <ColonyPanel actions={actions} />}
+        {!cityPanelOpen && <ColonyPanel actions={actions} />}
         {!cityPanelOpen && !drawer.value && <div class="hover">{hoverInfo.value}</div>}
       </div>
       {cityPanelOpen && <div class="city-overlay" onPointerDown={(e) => {

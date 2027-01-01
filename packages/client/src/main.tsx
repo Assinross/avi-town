@@ -1,6 +1,5 @@
 import { transitOpen } from './ui/store';
-import { depotReady, buildDaysOf,
-} from '@avi/sim';
+import { depotReady, buildDaysOf, planZone } from '@avi/sim';
 import { effect } from '@preact/signals';
 import { render } from 'preact';
 import * as THREE from 'three';
@@ -660,7 +659,17 @@ function updatePreview(cur: Cell | null) {
     return;
   }
   if (dragStart && isRectTool(t)) {
-    view.setPreview(rectCells(dragStart, cur).map((c) => ({ ...c, ok: rectOk(t, c) })));
+    const cells = rectCells(dragStart, cur).map((c) => ({ ...c, ok: rectOk(t, c), area: false }));
+    const zone = ZONE_TOOLS[t];
+    if (zone) {
+      // Улица к дальней разметке видна жёлтым до того, как отпустишь кнопку
+      const plan = planZone(world, { x0: dragStart.x, y0: dragStart.y, x1: cur.x, y1: cur.y }, zone);
+      const roads = new Set(plan.roads);
+      view.setPreview([...cells.filter((c) => !roads.has(c.y * world.size + c.x)), ...plan.roads.map((i) => ({ x: i % world.size, y: Math.floor(i / world.size), ok: true, area: true }))]);
+      if (plan.cells.length) hoverInfo.value = `${ZONE_NAME[zone]}: ${plan.cells.length} кл.${plan.roads.length ? ` и улица ${plan.roads.length} кл.` : ''} за ${plan.cost} ¢${plan.cost > world.money ? ' - не хватает денег' : ''}`;
+      return;
+    }
+    view.setPreview(cells);
     return;
   }
   if (roadStart) {
@@ -1000,7 +1009,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
   const c = tileFromPointer(e);
   updatePreview(c);
-  if (tool.value === 'expedition') return;
+  if (tool.value === 'expedition' || (dragStart && tool.value in ZONE_TOOLS)) return;
   if (c && !world.explored[c.y * world.size + c.x]) hoverInfo.value = 'Неизвестная земля';
   else if (c) {
     const tile = tileAt(world, c.x, c.y)!;
@@ -1032,7 +1041,7 @@ canvas.addEventListener('pointerup', (e) => {
     const rect = { x0: dragStart.x, y0: dragStart.y, x1: c.x, y1: c.y };
     const zone = ZONE_TOOLS[t];
     const res = zone ? run({ type: 'zone', rect, zone }) : run({ type: 'bulldoze', rect });
-    if (res.ok && res.cost) flash(`${zone ? 'Зонировано' : 'Снесено'}: ${res.count} кл. за ${res.cost} ¢`);
+    if (res.ok && res.cost) flash(`${zone ? `${ZONE_NAME[zone]}: размечено` : 'Снесено'} ${res.count} кл.${res.roads ? ` и проложена улица ${res.roads} кл.` : ''} за ${res.cost} ¢`);
   }
   finishRoad(c);
   dragStart = null;
@@ -1070,7 +1079,7 @@ attachGestures(canvas, {
       const zone = ZONE_TOOLS[t];
       const res = zone ? run({ type: 'zone', rect: { x0: c.x, y0: c.y, x1: c.x, y1: c.y }, zone })
         : run({ type: 'bulldoze', rect: { x0: c.x, y0: c.y, x1: c.x, y1: c.y } });
-      if (res.ok && res.cost) flash(`${zone ? 'Зонировано' : 'Снесено'}: ${res.count} кл. за ${res.cost} ¢`);
+      if (res.ok && res.cost) flash(`${zone ? `${ZONE_NAME[zone]}: размечено` : 'Снесено'} ${res.count} кл.${res.roads ? ` и проложена улица ${res.roads} кл.` : ''} за ${res.cost} ¢`);
     } else if (buildDef(t)) {
       placeBuilding(t, c);
     }
@@ -1103,7 +1112,7 @@ attachGestures(canvas, {
       const rect = { x0: dragStart.x, y0: dragStart.y, x1: c.x, y1: c.y };
       const zone = ZONE_TOOLS[tool.value];
       const res = zone ? run({ type: 'zone', rect, zone }) : run({ type: 'bulldoze', rect });
-      if (res.ok && res.cost) flash(`${zone ? 'Зонировано' : 'Снесено'}: ${res.count} кл. за ${res.cost} ¢`);
+      if (res.ok && res.cost) flash(`${zone ? `${ZONE_NAME[zone]}: размечено` : 'Снесено'} ${res.count} кл.${res.roads ? ` и проложена улица ${res.roads} кл.` : ''} за ${res.cost} ¢`);
     }
     finishRoad(c);
     dragStart = null;

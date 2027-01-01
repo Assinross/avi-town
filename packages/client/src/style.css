@@ -363,6 +363,10 @@ button.active small, button.active .muted, button.active .price { color: inherit
 .cat { min-width: 78px; gap: 3px; background: none; }
 .bicon { font-size: 18px; line-height: 1; }
 .drawer { flex-direction: column; align-items: stretch; gap: 8px; max-height: 40vh; }
+/* В колонии меню занимает только своё место: поле и панель рейса остаются видны */
+.toolbar .drawer.snug { width: fit-content; align-self: center; }
+.bcard { position: relative; }
+.bcard .wanted { position: absolute; top: 8px; right: 8px; padding: 2px 7px; border-radius: 99px; background: var(--good-bg); color: var(--good); font-size: 10.5px; font-style: normal; font-weight: 500; }
 .bcards { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; overflow-y: auto; }
 .bcard { width: 158px; gap: 4px; padding: 12px 10px; text-align: center; justify-content: flex-start; }
 .bcard b { font-size: 14px; font-weight: 500; }
@@ -474,6 +478,8 @@ button.danger { background: var(--bad-bg); color: var(--danger); }
   .stats { top: 120px; max-height: calc(100vh - 320px); overflow-y: auto; }
   .combat-log { display: none; }
   .drawer { max-height: 38vh; }
+  .toolbar .drawer.snug { width: 100%; }
+  body:has(.drawer) .panel.colony { display: none; }
   .bcard { width: calc(50% - 3px); }
   /* Категории инструментов прокручиваются внутри строки, а не страницей */
   .help { font-size: 11px; }

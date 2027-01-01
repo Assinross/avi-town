@@ -34,13 +34,13 @@ export function advice(v: ColonyView, h: AdviceCity): { text: string; go?: Advic
   const price = (id: string) => BUILDING_BY_ID[id].cost.money ?? 0;
   if (s.powerCap > 0 && s.powerUsed > s.powerCap * 0.9 && h.money >= price('plant')) return { text: 'Ток на исходе: нужен ещё один реактор у дороги', go: 'infra' };
   if (s.waterCap > 0 && s.waterUsed > s.waterCap * 0.9 && h.money >= price('pump')) return { text: 'Вода на исходе: дома не растут. Нужна ещё одна ледовая станция у дороги', go: 'infra' };
-  if (!lots('A')) return { text: 'Разметь фермы у дороги: жителям нужна еда', go: 'zones' };
-  if (lots('C') + lots('I') === 0) return { text: 'Разметь торговлю или промзону у дороги: жителям нужна работа', go: 'zones' };
+  if (!lots('A')) return { text: 'Разметь фермы: жителям нужна еда. Улица к ним проложится сама', go: 'zones' };
+  if (lots('C') + lots('I') === 0) return { text: 'Разметь торговлю или промзону: жителям нужна работа', go: 'zones' };
   const spare = h.summary.free;
   if (s.foodProd < s.foodUse && !spare.A) return { text: 'Еды меньше, чем едят: разметь ещё фермы', go: 'zones' };
   if (s.demand.I > 0 && spare.I < 3) return { text: 'Не хватает работы: разметь промзону подальше от жилья', go: 'zones' };
-  if (s.demand.C > 0 && spare.C < 3) return { text: 'Не хватает магазинов: разметь торговлю вплотную к дороге', go: 'zones' };
-  if (s.demand.R > 0 && spare.R < 6) return { text: 'Люди хотят переехать: проведи улицу и разметь жильё с двух сторон', go: 'zones' };
+  if (s.demand.C > 0 && spare.C < 3) return { text: 'Не хватает магазинов: разметь торговлю рядом с жильём', go: 'zones' };
+  if (s.demand.R > 0 && spare.R < 6) return { text: 'Люди хотят переехать: разметь ещё жильё, улица проложится сама', go: 'zones' };
   if (v.orders > 0) {
     const weak = v.sectors.find((x) => x.owner === 'alien' && x.reachable && !x.storming && x.garrison <= x.force.power);
     if (weak && h.money >= COLONY.assault.money) return { text: `Отряд сильнее гарнизона: возьми ${weak.code} штурмом`, go: 'map' };

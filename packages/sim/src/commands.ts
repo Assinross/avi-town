@@ -15,6 +15,7 @@ import { chooseOpening, openingResearchStarted } from './opening';
 import { PRICES, bulldozeCost } from './prices';
 import { manualClearRecovery } from './recovery';
 import { municipalTier } from './services';
+import { planStreets } from './streets';
 import { releaseOccupiedHomes } from './occupation';
 
 export { PRICES };
@@ -54,7 +55,7 @@ export type ReasonCode =
   | 'fog' | 'radiation' | 'no_path' | 'no_bunker' | 'no_food' | 'no_depot' | 'stop_limit' | 'bad_stop' | 'transit_growth'
   | 'peaceful_mode' | 'no_workshop' | 'not_yours' | 'need_card' | ColonyReason;
 
-export type CommandResult = { ok: true; cost: number; count: number } | { ok: false; reason: ReasonCode };
+export type CommandResult = { ok: true; cost: number; count: number; /** Улицы, проложенные вместе с разметкой. */ roads?: number } | { ok: false; reason: ReasonCode };
 
 interface UndoRecord {
   transit: TransitState;
@@ -145,6 +146,14 @@ export function canZone(t: Tile, zone: ZoneType): boolean {
   if (t.terrain === 'water') return false;
   if (t.object === 'zone') return t.level === 0 && t.zone !== zone;
   return t.object === 'none' || t.object === 'tree';
+}
+
+/** Что выйдет из разметки рамкой: клетки зоны, улицы к ним (на Луне прокладываются сами) и цена всего вместе. */
+export function planZone(w: World, rect: Rect, zone: ZoneType): { cells: number[]; roads: number[]; cost: number } {
+  const all = [...rectTiles(w, rect)].filter((c) => ownLand(w, c.x, c.y) && canZone(w.tiles[c.idx], zone) && w.explored[c.idx] && !irradiated(w, c.x, c.y)).map((c) => c.idx);
+  const roads = planStreets(w, normRect(rect), all), paved = new Set(roads);
+  const cells = all.filter((i) => !paved.has(i));
+  return { cells, roads, cost: cells.length * PRICES.zone + roads.length * PRICES.road };
 }
 
 export function canAfford(w: World, cost: Cost): boolean {
@@ -567,20 +576,24 @@ function run(w: World, cmd: Extract<Command, { type: 'buildRoad' | 'zone' | 'bul
     case 'zone': {
       const all = [...rectTiles(w, cmd.rect)];
       if (all.length && !all.some((c) => ownLand(w, c.x, c.y))) return { ok: false, reason: 'not_yours' };
-      const cells = all.filter((c) => ownLand(w, c.x, c.y) && canZone(w.tiles[c.idx], cmd.zone) && w.explored[c.idx] && !irradiated(w, c.x, c.y));
+      const { cells, roads, cost } = planZone(w, cmd.rect, cmd.zone);
       if (!cells.length) return { ok: false, reason: all.some((c) => !w.explored[c.idx]) ? 'fog' : all.some((c) => irradiated(w, c.x, c.y)) ? 'radiation' : 'blocked' };
-      const cost = cells.length * PRICES.zone;
       if (w.money < cost) return { ok: false, reason: 'no_money' };
-      for (const c of cells) {
-        const t = w.tiles[c.idx];
-        touch(c.idx);
+      for (const idx of cells) {
+        const t = w.tiles[idx];
+        touch(idx);
         clearTile(t);
         t.object = 'zone';
         t.zone = cmd.zone;
       }
+      for (const idx of roads) {
+        touch(idx);
+        clearTile(w.tiles[idx]);
+        w.tiles[idx].object = 'road';
+      }
       w.money -= cost;
-      for (const c of cells) reveal(w, c.x, c.y, WASTELAND.reveal.build);
-      return { ok: true, cost, count: cells.length };
+      for (const idx of cells) reveal(w, idx % w.size, Math.floor(idx / w.size), WASTELAND.reveal.build);
+      return { ok: true, cost, count: cells.length, roads: roads.length };
     }
     case 'bulldoze': {
       const targets = new Set<number>();

@@ -10,6 +10,7 @@ import { releaseLot } from './lots';
 import { battleBonus, battleCost, createBattle, toggleBlock, type Battle } from './night';
 import { nextInt } from './rng';
 import { addSquad, alienRoute, assaultForce, squadRoute, squadsAt, startAssault, strikeSquads, type Squad } from './squads';
+import { streetFree, streetNet, streetPath } from './streets';
 import { createWorld, markChanged, tileAt, type World } from './world';
 
 const C = COLONY;
@@ -242,7 +243,8 @@ function shuffle<T>(w: World, list: T[]) {
 }
 
 /** Космопорт людей на западном краю, гнездо пришельцев - зеркально на восточном. */
-const HOME = 4, NEST = 11, PRIZES = [6, 9];
+export const HOME = 4;
+const NEST = 11, PRIZES = [6, 9];
 const PRIZE_KINDS: SectorKind[] = ['signal', 'helium'];
 
 export function newColony(seed: number, size = 64): World {
@@ -338,11 +340,6 @@ function eachTile(w: World, i: number, fn: (idx: number) => void) {
  * Дорога идёт по краям кварталов, дома и постройки не трогает, пустую разметку может занять.
  */
 function layStreet(w: World, sector: number) {
-  const free = (idx: number) => {
-    const t = w.tiles[idx];
-    if (c.sectors[landAt(c.land, idx)]?.owner !== 'human' || t.terrain === 'water') return false;
-    return t.object === 'road' || t.object === 'none' || t.object === 'tree' || t.object === 'rubble' || (t.object === 'zone' && t.level === 0 && t.build === 0);
-  };
   const c = w.colony!;
   const pave = (idx: number) => {
     const t = w.tiles[idx];
@@ -350,57 +347,16 @@ function layStreet(w: World, sector: number) {
     Object.assign(t, { object: 'road', zone: null, level: 0, root: -1, def: null, hp: 0, build: 0, lot: 0, powered: false, watered: false });
     markChanged(w, idx);
   };
-  const near = (idx: number) => {
-    const x = idx % w.size, out: number[] = [];
-    if (x > 0) out.push(idx - 1);
-    if (x < w.size - 1) out.push(idx + 1);
-    if (idx >= w.size) out.push(idx - w.size);
-    if (idx + w.size < w.tiles.length) out.push(idx + w.size);
-    return out;
-  };
-  const home = sectorCenter(w, HOME), { x: cx, y: cy } = sectorCenter(w, sector);
-  // Вся сеть улиц базы
-  const base = new Set<number>();
-  const queue: number[] = [];
-  for (let dx = -S / 2; dx < S / 2; dx++) {
-    const idx = home.y * w.size + home.x + dx;
-    if (w.tiles[idx].object === 'road') { base.add(idx); queue.push(idx); }
-  }
-  while (queue.length) for (const n of near(queue.pop()!)) {
-    if (w.tiles[n].object === 'road' && !base.has(n)) { base.add(n); queue.push(n); }
-  }
+  const { x: cx, y: cy } = sectorCenter(w, sector), base = streetNet(w);
   // Улица тянется от середины участка в обе стороны до гор, воды или чужой земли
   const street = new Set<number>();
   for (const dir of [1, -1]) for (let k = dir > 0 ? 0 : 1; k <= S / 2; k++) {
     const x = cx + k * dir, idx = cy * w.size + x;
-    if (x < 0 || x >= w.size || landAt(c.land, idx) !== sector || !free(idx)) break;
+    if (x < 0 || x >= w.size || landAt(c.land, idx) !== sector || !streetFree(w, idx)) break;
     street.add(idx);
   }
   for (const idx of street) pave(idx);
-  // Самый дешёвый путь от базы к новой улице: готовая дорога даром, поворот дорогой - иначе улица идёт лесенкой
-  const cost = new Map<number, number>(), from = new Map<number, number>();
-  const buckets: number[][] = [[...base].sort((a, b) => a - b).map((i) => i * 5 + 4)];
-  const step = [1, -1, w.size, -w.size];
-  for (const state of buckets[0]) cost.set(state, 0);
-  for (let k = 0; k < buckets.length; k++) for (const state of buckets[k] ?? []) {
-    if (cost.get(state) !== k) continue;
-    const idx = Math.floor(state / 5), way = state % 5;
-    if (street.has(idx)) {
-      for (let at: number | undefined = state; at !== undefined; at = from.get(at)) pave(Math.floor(at / 5));
-      return;
-    }
-    step.forEach((d, dir) => {
-      const n = idx + d;
-      if (!near(idx).includes(n) || !free(n)) return;
-      const t = w.tiles[n];
-      const price = k + (t.object === 'road' ? 0 : 2 + (t.object === 'zone' ? 6 : 0)) + (way === 4 || way === dir ? 0 : 5);
-      const next = n * 5 + dir;
-      if (cost.has(next) && cost.get(next)! <= price) return;
-      cost.set(next, price);
-      from.set(next, state);
-      (buckets[price] ??= []).push(next);
-    });
-  }
+  for (const idx of streetPath(w, base, street) ?? []) pave(idx);
 }
 
 /** Земля пришельцев: всё живое заражается, постройки людей - в завалы. */
