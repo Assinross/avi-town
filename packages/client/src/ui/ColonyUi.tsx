@@ -335,7 +335,12 @@ export function ColonyOffer({ actions }: { actions: ColonyActions }) {
             </div>
           ))}
         </div>
-        {full && <p class="warn">В руке уже {COLONY.handLimit} карт. Сбрось лишнюю внизу или спиши карту из груза</p>}
+        {full && <div class="swap">
+          <p class="warn">В руке уже {COLONY.handLimit} карт. Нажми лишнюю, чтобы освободить место: она вернётся в колоду</p>
+          <div class="row">{v.hand.map((c) => (
+            <button key={c.uid} title={c.text} onClick={() => actions.colony({ type: 'discardCard', uid: c.uid })}><CardPic c={c} />{c.name}{c.plus ? '+' : ''}</button>
+          ))}</div>
+        </div>}
         <div class="row">
           {v.offer.length > 1 && v.hand.length < COLONY.handLimit - 1 && <button class={two ? 'on' : ''} aria-pressed={two} disabled={v.data < COLONY.extraData} onClick={() => (twice.value = !two)} title="Данные спишутся, когда возьмёшь первую карту">Взять две · {COLONY.extraData} 🧬</button>}
           <button disabled={v.data < COLONY.rerollData} onClick={() => actions.colony({ type: 'rerollOffer' })}>Другой груз · {COLONY.rerollData} 🧬 (есть {v.data})</button>

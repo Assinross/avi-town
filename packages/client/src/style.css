@@ -1004,6 +1004,9 @@ button.danger { background: var(--bad-bg); color: var(--danger); }
 .ocard .ctext { flex: 1; }
 .ocard button { width: 100%; }
 .ocard .active { padding: 11px; font-size: 15px; }
+.swap { display: flex; flex-direction: column; gap: 8px; }
+.swap button { display: flex; align-items: center; gap: 6px; padding: 4px 12px 4px 4px; }
+.swap .cart { width: 36px; height: 36px; padding: 0; }
 .offer .row .on { background: var(--good-bg); color: var(--good); }
 .ocard .scrap { padding: 4px; font-size: 12px; font-weight: 400; color: var(--muted); background: none; }
 .panel.event { --kind: var(--cyan); width: min(560px, 100%); }
