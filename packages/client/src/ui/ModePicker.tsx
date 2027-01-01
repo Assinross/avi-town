@@ -2,8 +2,8 @@ import { render } from 'preact';
 import type { GameMode } from '@avi/sim';
 
 const MODES: { mode: GameMode; title: string; description: string }[] = [
+  { mode: 'colony', title: 'Борьба за Луну', description: 'Партия на 30-40 минут. Занимай землю, выбирай карты с грузовых рейсов и удержи больше участков, чем пришельцы.' },
   { mode: 'peaceful', title: 'Без НЛО', description: 'Мирный город. Планируй кварталы, создавай рабочие места и следи за довольством.' },
-  { mode: 'ufo', title: 'С НЛО', description: 'Выход из бункера. Развивай город, исследуй технологии и защищай жителей.' },
 ];
 
 export interface ModeChoice {

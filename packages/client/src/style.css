@@ -54,7 +54,7 @@ html, body {
   border-radius: 10px;
   white-space: normal;
 }
-.mode-options .mode-option.ufo { color: #243d55; background: #e5edf8; border-color: #becde1; }
+.mode-options .mode-option.ufo, .mode-options .mode-option.colony { color: #243d55; background: #e5edf8; border-color: #becde1; }
 .mode-options strong { font-size: 21px; }
 .mode-option-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .mode-options .mode-option button { padding: 9px 12px; white-space: normal; text-align: center; }
@@ -880,3 +880,72 @@ button.danger { border-color: var(--danger); color: #fff; box-shadow: 0 0 10px r
 .topstack .panel.top { z-index: 1; }
 .toolbar .drawer { min-height: 0; overflow-y: auto; }
 .toolbar .panel.bottom, .toolbar .hint, .toolbar .help { flex-shrink: 0; }
+
+/* Борьба за землю: карта участков, груз и рука */
+.panel.colony { flex-direction: column; align-items: stretch; gap: 7px; width: 296px; align-self: flex-start; font-size: 13px; }
+.colony-head { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+.colony-head { align-items: center; }
+.colony-head .fold { min-height: 0; padding: 0; border: none; background: none; box-shadow: none; color: var(--cyan); font-weight: 700; }
+.plan { display: flex; flex-direction: column; gap: 5px; padding: 6px 8px; border: 1px solid #7fae3a; border-radius: 6px; background: rgba(90, 130, 30, 0.25); font-size: 12px; font-weight: 400; line-height: 1.35; text-align: left; white-space: normal; }
+.plan.calm { border-color: var(--line); background: none; color: var(--muted); }
+.plan.bad { border-color: var(--danger); background: rgba(160, 30, 30, 0.28); }
+.plan.ok { border-color: #7ec850; background: rgba(50, 110, 50, 0.25); }
+.plan > button { padding: 3px 6px; font-size: 12px; font-weight: 400; text-align: left; white-space: normal; }
+.plan > button:first-child { padding: 0; background: none; border: none; }
+.sgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.scell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; height: 46px; padding: 2px; border-width: 2px; font-size: 16px; }
+.scell small { font-size: 11px; font-variant-numeric: tabular-nums; }
+.scell.human { background: #14507a; border-color: var(--cyan); }
+.scell.alien { background: #3d5614; border-color: #9be23c; }
+.scell.none { background: rgba(255, 255, 255, 0.07); }
+.scell.hurt { background: #6b4a1a; }
+.scell.aim { animation: aim 1.2s ease-in-out infinite; }
+.scell.aim.strike { --aim: var(--danger); }
+.scell.aim.expand { --aim: #9be23c; }
+.scell.sel { outline: 2px solid #fff; outline-offset: 1px; }
+@keyframes aim { 50% { box-shadow: 0 0 0 3px var(--aim); } }
+.sinfo { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.35; }
+.order-left { color: var(--money); font-weight: 600; font-size: 12px; }
+.colony-hand { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 8px; pointer-events: none; }
+.colony-hand > * { pointer-events: auto; }
+.hand-row { display: flex; align-items: stretch; gap: 6px; max-width: 100%; overflow-x: auto; }
+.hcard { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px; width: 108px; min-width: 108px; min-height: 82px; padding: 6px; font-size: 12px; white-space: normal; text-align: center; background: var(--glass); border-width: 2px; }
+.hcard > span:first-child { font-size: 20px; line-height: 1; }
+.hcard.building, .ocard.building { border-color: #4f9fd6; }
+.hcard.order, .ocard.order { border-color: #d6a84f; }
+.hcard.policy, .ocard.policy { border-color: #a07be0; }
+.hcard.poor { opacity: 0.65; }
+.hcard.sel, .hcard.placing { background: #1d4a70; }
+.cprice { color: var(--money); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cprice.free { color: #7ec850; }
+.cprice.neg { color: var(--danger); }
+.hand-empty { align-self: center; padding: 6px 12px; border-radius: 6px; background: var(--glass); color: var(--muted); font-size: 12px; }
+.laws { display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.law { padding: 3px 8px; font-size: 11px; text-align: left; white-space: nowrap; border: 1px solid #a07be0; border-radius: 6px; background: var(--glass); }
+.law.empty { border-style: dashed; color: var(--muted); }
+.toolbar .panel.copen { width: 290px; flex-direction: column; text-align: center; gap: 5px; }
+.copen .row, .offer .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+.copen button { font-size: 12px; padding: 6px 9px; }
+.ckind { color: var(--muted); font-size: 11px; }
+.cicon { font-size: 30px; line-height: 1.1; }
+.ctext { font-size: 13px; line-height: 1.35; }
+.offer-wrap { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 12px; background: rgba(6, 12, 22, 0.45); overflow-y: auto; }
+.panel.offer { position: static; flex-direction: column; align-items: stretch; gap: 10px; width: min(780px, 100%); max-width: 100%; padding: 16px; }
+.offer h2 { margin: 0; font-size: 19px; text-align: center; color: var(--cyan); }
+.offer p { margin: 0; font-size: 13px; line-height: 1.45; text-align: center; }
+.offer .news { font-weight: 600; }
+.offer-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.ocard { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 10px; border: 2px solid var(--line); border-radius: 10px; background: var(--glass-hi); text-align: center; }
+.ocard .ctext { flex: 1; }
+.ocard button { width: 100%; }
+.ocard .scrap { padding: 4px; font-size: 11px; font-weight: 400; color: var(--muted); background: none; }
+.offer-back { border-color: var(--money); color: var(--money); }
+@media (max-width: 700px) {
+  .panel.colony { width: auto; align-self: stretch; margin: 0 8px; }
+  .scell { height: 34px; flex-direction: row; font-size: 13px; }
+  .offer-cards { grid-template-columns: 1fr; }
+  .ocard { padding: 8px; gap: 4px; }
+  .hcard { width: 88px; min-width: 88px; min-height: 66px; font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) { .scell.aim { animation: none; box-shadow: 0 0 0 3px var(--aim); } }
+.hcard.twin { box-shadow: 0 0 0 2px var(--money); }

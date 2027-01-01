@@ -1,6 +1,7 @@
 export * from './rng';
 export * from './world';
 export * from './campaign';
+export * from './colony';
 export * from './invasion';
 export * from './military';
 export * from './scenario';

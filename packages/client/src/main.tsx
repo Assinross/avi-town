@@ -1,14 +1,15 @@
 import { transitOpen } from './ui/store';
-import { depotReady } from '@avi/sim';
+import { depotReady, buildDaysOf,
+} from '@avi/sim';
 import { effect } from '@preact/signals';
 import { render } from 'preact';
 import * as THREE from 'three';
-import { ALIEN_BY_ID, BUILDING_BY_ID, ECONOMY, RECOVERY, SQUAD, t as tr, techName, UFO_BY_ID, WASTELAND } from '@avi/data';
+import { ALIEN_BY_ID, BUILDING_BY_ID, CARD_BY_ID, COLONY, ECONOMY, RECOVERY, SQUAD, t as tr, techName, UFO_BY_ID, WASTELAND } from '@avi/data';
 import {
   applyCommand, applyTactical, builtLevel, CAPACITY, decodeLot, dist, isFrontage, lotCells, usesLots, canSee, canZone, checkBuilding, coverOf, createWorld, deserialize, hasAdjacentCover, hasRoadNear, History, hitChance, municipalHeal, municipalRadius, municipalTier, municipalUpkeep,
   awaySoldiers, BAND_TARGET, hasGarage, bunkerCenter, convoyEta, fightOdds, rankOf, readySoldiers, daysToHeal, expeditionCost, expeditionPath, irradiated, magOf, moveCost, newWasteland, PERSONAL_ID, PRICES, rosterCap, serialize, soldierHp, SPEED_FACTOR, step, tacticalTick, TICK_HZ, TICKS_PER_DAY, tileAt, ZONE_BUILD_DAYS, demolishing,
   cityEnv, neighborhoodMood,
-  INVASION_LABELS, INVASION_TARGETS, militaryWorkshops,
+  INVASION_LABELS, INVASION_TARGETS, militaryWorkshops, newColony, ownLand, sectorAt, sectorCenter, sectorCode,
   type Command, type GameEvent, type GameMode, type Mission, type ReasonCode, type TacCommand, type TacUnit, type World, type ZoneType,
 } from '@avi/sim';
 import { CameraRig } from './input/cameraRig';
@@ -25,12 +26,14 @@ import { Hud, UPGRADE_TEXT } from './ui/Hud';
 import { pickMode } from './ui/ModePicker';
 import { mountDevStats, recordFrame } from './ui/DevStats';
 import { SITE_ICON, SITE_NAME } from './render/wastelandView';
+import { colonyView } from './ui/colonyView';
 import { journalEvent } from './ui/journal';
 import { playBattleCue, playBattleEffects } from './ui/battleAudio';
 import { bunkerOpen, canUndo, card, closeCityPanels, clock, commandOpen, combat, drawer, flash, hoverInfo, hud, overlay, raiseAlert, researchOpen, scoutCount, selectedUnit, squadOpen, statsOpen, tool, type CitySummary, type CombatUnit, type TileCard, type Tool } from './ui/store';
 
 const SAVE_KEY = 'avi-town.save';
-const saveKey = (mode: GameMode) => mode === 'peaceful' ? `${SAVE_KEY}.peaceful` : SAVE_KEY;
+const saveKey = (mode: GameMode) => mode === 'ufo' ? SAVE_KEY : `${SAVE_KEY}.${mode}`;
+const modeOf = (w: World): GameMode => w.colony ? 'colony' : w.civic ? 'peaceful' : 'ufo';
 
 const REASONS: Record<ReasonCode, string> = {
   out_of_map: 'За краем карты',
@@ -59,6 +62,17 @@ const REASONS: Record<ReasonCode, string> = {
   no_path: 'Нет проезда по дорогам: проверьте связность маршрута',
   no_bunker: 'Нужен бункер',
   no_food: 'Не хватает еды в дорогу',
+  not_yours: 'Чужая земля - сначала займи этот участок',
+  need_card: 'Это здание прилетает картой с грузового рейса',
+  no_orders: 'Приказ этого рейса уже отдан',
+  not_adjacent: 'Участок не граничит с твоей землёй',
+  hand_full: `В руке уже ${COLONY.handLimit} карт - сбрось лишнюю`,
+  policy_full: `Действуют ${COLONY.policyLimit} закона - отмени один справа от руки`,
+  weak_squad: 'Отряд слабее гарнизона - нужны десантники',
+  no_data: 'Не хватает данных',
+  no_strike: 'Сейчас нечему помешать: подходящий ход пришельцев не объявлен',
+  mobilize_max: 'Мобилизация на пределе',
+  offer_open: 'Сначала разбери груз',
 };
 const TERRAIN: Record<string, string> = {
   wasteland: 'Пустошь', soil: 'Плодородная земля', contaminated: 'Заражённая земля', water: 'Вода', rock: 'Камни',
@@ -68,13 +82,26 @@ const OBJECT: Record<string, string> = {
 };
 const ZONE_NAME: Record<ZoneType, string> = { R: 'Жильё', C: 'Торговля', I: 'Промзона', A: 'Ферма' };
 const ZONE_TOOLS: Partial<Record<Tool, ZoneType>> = { zoneR: 'R', zoneC: 'C', zoneI: 'I', zoneA: 'A' };
-const buildDef = (t: Tool) => (t.startsWith('b:') ? t.slice(2) : null);
+const buildDef = (t: Tool) => (t.startsWith('b:') ? t.slice(2) : cardInHand(t)?.building ?? null);
+/** Карта-здание из руки, которую сейчас ставят на поле. */
+const cardUid = (t: Tool) => (t.startsWith('c:') ? Number(t.slice(2)) : null);
+function cardInHand(t: Tool) {
+  const held = world.colony?.hand.find((x) => x.uid === cardUid(t));
+  return held ? CARD_BY_ID[held.id] : null;
+}
+/** Поставить здание: обычное из меню или картой из руки - карта после этого уходит, инструмент снимается. */
+function placeBuilding(t: Tool, c: { x: number; y: number }) {
+  const uid = cardUid(t);
+  if (uid === null) run({ type: 'placeBuilding', def: buildDef(t)!, ...c });
+  else if (run({ type: 'playCard', uid, ...c }).ok) tool.value = 'inspect';
+}
 const objectName = (t: { object: string; def: string | null }) =>
   t.object === 'building' && t.def ? tr(BUILDING_BY_ID[t.def]?.nameKey ?? t.def) : OBJECT[t.object];
 
 // --- Мир: загрузка сохранения или новая игра ------------------------------------------------
 const params = new URLSearchParams(location.search);
 function freshWorld(seed: number, mode: GameMode): World {
+  if (mode === 'colony') return newColony(seed, 64);
   if (mode === 'peaceful') return createWorld(seed, 64, mode);
   return params.has('sandbox') ? createWorld(seed, 64) : newWasteland(seed, 64);
 }
@@ -105,7 +132,7 @@ function loadOrCreate(mode: GameMode): World {
       raw = localStorage.getItem(saveKey(mode));
       if (raw) {
         const res = deserialize(raw);
-        if (res.ok && Boolean(res.world.civic) === (mode === 'peaceful')) return res.world;
+        if (res.ok && modeOf(res.world) === mode) return res.world;
         backupSave(mode, raw, res.ok ? 'другой режим' : res.reason);
       }
     } catch (e) {
@@ -130,6 +157,8 @@ const slicePage = import.meta.env.DEV && params.has('slice') ? await import('./d
 const demo = import.meta.env.DEV && ['bench', 'spritedemo', 'spritecity', 'shot'].some((name) => params.has(name));
 const startChoice = propsPage || slicePage || demo || params.has('sandbox') || params.has('hour')
   ? { mode: 'ufo' as GameMode, newGame: false }
+  // Прежняя кампания убрана из меню, но её сохранения целы и открываются адресом ?mode=ufo
+  : params.get('mode') === 'ufo' ? { mode: 'ufo' as GameMode, newGame: false }
   : await pickMode(hasSave, true);
 const startNew = !!startChoice?.newGame && backupExistingSave(startChoice.mode);
 const startupStatus = document.createElement('p');
@@ -162,7 +191,7 @@ function save(silent = false): boolean {
 }
 
 function writeSave() {
-  localStorage.setItem(saveKey(world.civic ? 'peaceful' : 'ufo'), serialize(world));
+  localStorage.setItem(saveKey(modeOf(world)), serialize(world));
 }
 if (startNew && !save(true)) {
   setTimeout(() => raiseAlert('Новый город создан, но сохранить его пока не удалось'), 500);
@@ -243,7 +272,15 @@ function focusBunker() {
   rig.zoomTo(2.2);
 }
 
+/** Камера на участок планеты. */
+function focusSector(i: number, zoom = 1.2) {
+  const c = sectorCenter(world, i);
+  rig.target.set(c.x, 0, c.y);
+  rig.zoomTo(zoom);
+}
+
 function focusStart() {
+  if (world.colony) return focusSector(world.colony.sectors.findIndex((s) => s.kind === 'home'), 1.7);
   if (!world.civic) {
     focusBunker();
     return;
@@ -305,6 +342,8 @@ function odds(target: 'crash' | 'band') {
 render(
   <Hud actions={{
     transit: (cmd) => run(cmd),
+    colony: (cmd) => run(cmd).ok,
+    focusSector: (i) => focusSector(i),
     openingChoice: (choice) => { run({ type: 'openingChoice', choice }); },
     setSoldierRole: (id, role) => { if (run({ type: 'setSoldierRole', id, role }).ok) flash('Специализация бойца изменена'); },
     equipSoldier: (id, kit) => { if (run({ type: 'equipSoldier', id, kit }).ok) flash('Снаряжение бойца обновлено'); },
@@ -614,7 +653,7 @@ function updatePreview(cur: Cell | null) {
   }
   const def = buildDef(t);
   if (def) {
-    const ok = checkBuilding(world, def, cur.x, cur.y).ok;
+    const ok = checkBuilding(world, def, cur.x, cur.y, cardUid(t) !== null).ok;
     const b = BUILDING_BY_ID[def];
     const size = b?.size ?? 1;
     const cells: (Cell & { ok: boolean; area?: boolean })[] = [];
@@ -666,7 +705,8 @@ function finishRoad(c: Cell | null) {
 }
 
 const BULLDOZE_FREE = new Set(['none', 'crash']);
-const terrainName = (terrain: keyof typeof TERRAIN) => world.civic && terrain === 'wasteland' ? 'Луг' : TERRAIN[terrain];
+const LUNAR_NAME: Partial<Record<string, string>> = { wasteland: 'Реголит', soil: 'Богатый грунт', water: 'Лёд', contaminated: 'Земля пришельцев' };
+const terrainName = (terrain: keyof typeof TERRAIN) => world.colony ? LUNAR_NAME[terrain] ?? TERRAIN[terrain] : world.civic && terrain === 'wasteland' ? 'Луг' : TERRAIN[terrain];
 
 function describe(c: Cell): TileCard {
   if (!world.explored[c.y * world.size + c.x]) {
@@ -676,7 +716,8 @@ function describe(c: Cell): TileCard {
   const at = tileAt(world, c.x, c.y)!;
   if (at.object === 'zone' && usesLots(at) && at.root >= 0) c = { x: at.root % world.size, y: Math.floor(at.root / world.size) };
   const t = tileAt(world, c.x, c.y)!;
-  const lines = [`${terrainName(t.terrain)} · [${c.x}, ${c.y}]`];
+  const lines = [`${terrainName(t.terrain)} · ${world.colony ? `участок ${sectorCode(world, sectorAt(world, c.x, c.y))}` : `[${c.x}, ${c.y}]`}`];
+  if (!ownLand(world, c.x, c.y)) lines.push('Не твоя земля: строить здесь нельзя');
   let title = objectName(t) || terrainName(t.terrain);
   let progress: number | undefined;
   let recoveryUpgrade: TileCard['recoveryUpgrade'];
@@ -723,8 +764,9 @@ function describe(c: Cell): TileCard {
     const def = BUILDING_BY_ID[t.def];
     const root = world.tiles[t.root];
     if (root.build > 0) {
-      progress = Math.floor(((def.buildDays - root.build) * 100) / def.buildDays);
-      lines.push(`🏗 Стройка: осталось ${root.build} из ${def.buildDays} дн. Пока не достроено - не работает`);
+      const days = buildDaysOf(world, def);
+      progress = Math.floor(((days - root.build) * 100) / days);
+      lines.push(`🏗 Стройка: осталось ${root.build} из ${days} дн. Пока не достроено - не работает`);
       demolish = `Свернуть стройку · вернуть ${Math.floor(((def.cost.money ?? 0) * PRICES.siteRefund) / 100)} ¢`;
     } else demolish = `Снести · ${PRICES.bulldoze.building} ¢`;
     lines.push(`Прочность: ${t.hp}/${def.hp}${t.hp < def.hp ? ' - мастерская починит' : ''}`);
@@ -803,6 +845,12 @@ function describe(c: Cell): TileCard {
     }
   }
   if (irradiated(world, c.x, c.y) && !lines.some((l) => l.includes('пятна'))) lines.push('☢ Радиация: строить нельзя');
+  if (!ownLand(world, c.x, c.y)) demolish = undefined;
+  if (world.colony && t.def === 'bunker') {
+    title = 'Космопорт';
+    lines.splice(1, lines.length, 'Сюда прилетают грузы с Земли. Потеряешь участок - партия окончена');
+    demolish = undefined;
+  }
   return { title, lines, x: c.x, y: c.y, progress, demolish, nest, recoveryUpgrade, serviceUpgrade };
 }
 
@@ -858,7 +906,7 @@ canvas.addEventListener('pointerdown', (e) => {
   } else if (isRectTool(t)) {
     dragStart = c;
   } else if (buildDef(t)) {
-    run({ type: 'placeBuilding', def: buildDef(t)!, ...c });
+    placeBuilding(t, c);
   }
   updatePreview(c);
 });
@@ -958,7 +1006,7 @@ attachGestures(canvas, {
         : run({ type: 'bulldoze', rect: { x0: c.x, y0: c.y, x1: c.x, y1: c.y } });
       if (res.ok && res.cost) flash(`${zone ? 'Зонировано' : 'Снесено'}: ${res.count} кл. за ${res.cost} ¢`);
     } else if (buildDef(t)) {
-      run({ type: 'placeBuilding', def: buildDef(t)!, ...c });
+      placeBuilding(t, c);
     }
   },
   panStart: () => { panning = true; },
@@ -973,7 +1021,7 @@ attachGestures(canvas, {
     else if (roadKind(t)) {
       roadStart = c;
     } else if (isRectTool(t)) dragStart = c;
-    else if (buildDef(t)) run({ type: 'placeBuilding', def: buildDef(t)!, ...c });
+    else if (buildDef(t)) placeBuilding(t, c);
     updatePreview(c);
   },
   buildMove: (x, y) => {
@@ -1111,9 +1159,10 @@ function announce(e: GameEvent) {
     case 'soldierRecovered': return flash(`${e.name}: лечение окончено, снова в строю`);
     case 'weekReport': {
       const r = e.report;
-      if (r.debtWeeks > 0) return raiseAlert(`⚠ Неделя ${r.week}: долг ${-world.money} ¢ больше предела ${r.debtWeeks} нед. подряд. Ещё ${ECONOMY.debt.weeks - r.debtWeeks} - и город банкрот`);
+      if (r.debtWeeks > 0) return raiseAlert(`⚠ Неделя ${r.week}: долг ${-world.money} ¢ больше предела ${r.debtWeeks} нед. подряд. Ещё ${(world.colony ? COLONY : ECONOMY).debt.weeks - r.debtWeeks} - и город банкрот`);
       return flash(`Неделя ${r.week} закрыта: ${r.net >= 0 ? '+' : ''}${r.net} ¢ - отчёт в панели бюджета`);
     }
+    case 'colonyNews': return; // новости рейса показаны вместе с грузом
     case 'bankrupt': return raiseAlert('Город обанкротился: долг больше предела слишком долго');
     case 'campaignPhase': return raiseAlert(`Новая фаза кампании: ${e.phase === 'invasion' ? 'Вторжение' : e.phase === 'counterattack' ? 'Контрнаступление' : 'Первый контакт'}`);
     case 'finalShipWarning': return raiseAlert(`⚠ Командный корабль готовит нападение! Ожидается к дню ${e.day}.`);
@@ -1277,6 +1326,7 @@ function frame(now: number) {
     const u = world.raid?.ufo;
     hud.value = {
       civic: world.civic ? { unhoused: world.civic.unhoused, incomeLoss: world.civic.incomeLoss } : null,
+      colony: colonyView(world),
       journal: world.journal.map((entry) => ({ ...entry })),
       campaign: world.campaign ? { ...world.campaign, opening: world.campaign.opening ? { ...world.campaign.opening } : null,
         invasion: { ...world.campaign.invasion, pending: world.campaign.invasion.pending ? { ...world.campaign.invasion.pending } : null,

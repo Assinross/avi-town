@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { BUILDING_BY_ID } from '@avi/data';
-import { demolishing, lotCenter, tileAt, usesLots, ZONE_BUILD_DAYS, type Tile, type World } from '@avi/sim';
+import { buildDaysOf, demolishing, lotCenter, tileAt, usesLots, ZONE_BUILD_DAYS, type Tile, type World } from '@avi/sim';
 import { GeoBuilder } from './builder';
 import { buildingFrontage, type CityMap } from './cityMap';
 import { KC, KI, MODELS, NATURE, PROPS, painted, type KcName, type KiName, type Model, type ModelName, type NatureName } from './models';
@@ -44,7 +44,7 @@ export function buildChunkGeometry(w: World, x0: number, y0: number, n: number, 
       }
       if (skip?.(t)) continue;
       const top = t.terrain === 'water' ? WATER_TOP : 0;
-      g.box(cx, -0.6, cz, 1, 0.6 + top, 1, PALETTE.dirtSide, 0, groundColor(t, !!w.civic));
+      g.box(cx, -0.6, cz, 1, 0.6 + top, 1, PALETTE.dirtSide, 0, groundColor(t, !!w.civic, !!w.colony));
       addTerrainDetail(g, t, cx, cz);
       addObject(g, w, t, x, y, cx, cz, map);
       const camp = t.object === 'none' ? w.civic?.camps[y * w.size + x] : undefined;
@@ -71,10 +71,14 @@ export function buildChunkGeometry(w: World, x0: number, y0: number, n: number, 
   return { geometry: g.build(), lights: g.lights };
 }
 
-function groundColor(t: Tile, peaceful: boolean): number {
+/** Лунный грунт: серая пыль, лёд вместо воды, плодородные пятна приглушены. */
+const LUNAR: Partial<Record<Tile['terrain'], number>> = { wasteland: 0xa09e9b, soil: 0x8f8a74, rock: 0x85827f, water: 0xa8d4e6 };
+
+function groundColor(t: Tile, peaceful: boolean, lunar: boolean): number {
   if (t.object === 'zone' && t.zone) return PALETTE.zoneLot[t.zone];
   if (t.object === 'building') return PALETTE.yard;
   if (t.object === 'crash') return PALETTE.scorch;
+  if (lunar && LUNAR[t.terrain]) return LUNAR[t.terrain]!;
   if (peaceful && t.terrain === 'wasteland') return 0xa7b783;
   return pick(PALETTE.ground[t.terrain], t.variant);
 }
@@ -1279,7 +1283,7 @@ function addBuilding(g: GeoBuilder, t: Tile, cx: number, cz: number, w: World) {
   // Центр здания: у 2x2 - угол между четырьмя клетками
   const off = (def.size - 1) / 2;
   const x = cx + off, z = cz + off;
-  if (t.build > 0) return addSite(g, def.size, 1 - t.build / def.buildDays, def.size * 2, t.variant, x, z);
+  if (t.build > 0) return addSite(g, def.size, 1 - t.build / buildDaysOf(w, def), def.size * 2, t.variant, x, z);
   switch (def.id) {
     case 'plant': addPlant(g, x, z); break;
     case 'pump': addPump(g, t.variant, x, z); break;
@@ -1346,7 +1350,7 @@ export function constructionSites(w: World): ConstructionSite[] {
       const def = BUILDING_BY_ID[t.def!];
       if (!def) return;
       const off = (def.size - 1) / 2;
-      out.push({ root: i, cx: x + 0.5 + off, cz: y + 0.5 + off, size: def.size, progress: 1 - t.build / def.buildDays, floors: def.size * 2, v: t.variant });
+      out.push({ root: i, cx: x + 0.5 + off, cz: y + 0.5 + off, size: def.size, progress: 1 - t.build / buildDaysOf(w, def), floors: def.size * 2, v: t.variant });
     }
   });
   return out;

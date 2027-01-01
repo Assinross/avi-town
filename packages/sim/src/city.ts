@@ -10,6 +10,7 @@ import { fitLot, setLot, shrinkLot, usesLots } from './lots';
 import { landingTick, raidDay, raidTick } from './raid';
 import { bandDay, bandMood, bandTick } from './band';
 import { campaignDay } from './campaign';
+import { colonyDay, colonyMods } from './colony';
 import { openingDay } from './opening';
 import { expireDisruptions, isDisrupted } from './invasion';
 import { doctrineBonus, militaryDay } from './military';
@@ -58,6 +59,7 @@ export const builtLevel = (t: Tile) => (t.build > 0 ? t.level - 1 : t.level);
 /** Продвинуть мир на ticks тиков; возвращает число прошедших дней. */
 export function step(w: World, ticks: number): number {
   let days = 0;
+  if (w.colony?.offer) return 0; // груз не разобран - время ждёт решения
   if (w.mission || w.over) return 0; // пока идёт бой или игра окончена, город стоит
   for (let i = 0; i < ticks; i++) {
     w.tick++;
@@ -70,7 +72,7 @@ export function step(w: World, ticks: number): number {
       if (w.fight) fightTick(w);
     }
     // Конец кампании или тактический бой останавливает дальнейшие тики кадра.
-    if (w.mission || w.over) return days;
+    if (w.mission || w.over || w.colony?.offer) return days;
     if (w.tick % TICKS_PER_DAY === 0) {
       simulateDay(w);
       days++;
@@ -113,16 +115,17 @@ function buildNetworks(w: World): { netOf: Int32Array; nets: Net[] } {
       }
     }
   }
+  const land = colonyMods(w);
   // Мощность генераторов и насосов - в сеть первой соседней дороги здания
   for (const root of buildingRoots(w)) {
     const def = BUILDING_BY_ID[w.tiles[root].def!];
     if (!def || (!def.power && !def.water) || w.tiles[root].build > 0 || isDisrupted(w, root)) continue;
     const net = nearestNet(w, netOf, root, 1);
     if (net < 0) continue;
-    if (def.power) nets[net].power += def.power;
+    if (def.power) nets[net].power += Math.floor((def.power * (100 + land.powerPct)) / 100);
     // Насос у реки или у найденного чистого источника качает много, вдали - колодец
     const river = buildingCells(w, root).some((c) => isNearWater(w, c)) || !!siteNear(w, 'spring', root, def.size);
-    if (def.water) nets[net].water += river ? def.water.river : def.water.well;
+    if (def.water) nets[net].water += Math.floor(((river ? def.water.river : def.water.well) * (100 + land.waterPct)) / 100);
   }
   return { netOf, nets };
 }
@@ -365,6 +368,9 @@ export function simulateDay(w: World) {
   }
 
   // 4. Еда
+  const land = colonyMods(w);
+  foodProd += land.food;
+  metal += land.metal;
   const foodUse = Math.ceil(pop / 10);
   w.food += foodProd - foodUse;
   if (w.food < 0) {
@@ -421,7 +427,7 @@ export function simulateDay(w: World) {
   const h = Math.max(1, homes);
   s.happiness = housing ? housing.happiness ?? H.base
     : clamp(H.base - Math.min(40, w.hungerDays * 4) - (dry * 20) / n - (dark * 30) / n - taxMood
-      - Math.min(H.unemploymentMax, unemployment / 2) - (homesPolluted * H.pollution) / h + (homesServiced * H.services) / h - bandMood(w), 0, 100);
+      - Math.min(H.unemploymentMax, unemployment / 2) - (homesPolluted * H.pollution) / h + (homesServiced * H.services) / h - bandMood(w) + land.happiness, 0, 100);
 
   s.population = pop;
   s.jobs = jobs;
@@ -444,7 +450,8 @@ export function simulateDay(w: World) {
   // Первый день новой недели закрывает прошлую: казна меняется вместе с надписью "неделя 2, день 1"
   if (w.day > 1 && w.day % DAYS_PER_WEEK === 1) closeWeek(w, (w.day - 1) / DAYS_PER_WEEK);
   if (!w.over) recoveryDay(w);
-  if (!w.civic && !w.over) {
+  if (w.colony) colonyDay(w);
+  else if (!w.civic && !w.over) {
     campaignDay(w);
     if (!w.over) { openingDay(w); raidDay(w); bandDay(w); }
   }

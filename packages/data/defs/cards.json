@@ -1,0 +1,29 @@
+[
+  { "id": "aa_avalanche", "name": "Зенитная батарея", "icon": "🚀", "kind": "building", "building": "aa_avalanche", "cost": { "money": 1800, "metal": 20 }, "text": "Поставь на участок. Защита участка +3" },
+  { "id": "aa_phoenix", "name": "Батарея \"Феникс\"", "icon": "🚀", "kind": "building", "building": "aa_phoenix", "cost": { "money": 2400, "metal": 40 }, "text": "Поставь на участок. Защита участка +4" },
+  { "id": "aa_laser", "name": "Лазерная турель", "icon": "🔆", "kind": "building", "building": "aa_laser", "cost": { "money": 3600, "metal": 70 }, "text": "Поставь на участок. Защита участка +6" },
+  { "id": "radar", "name": "Радар", "icon": "📡", "kind": "building", "building": "radar", "cost": { "money": 1000, "metal": 20 }, "text": "Защита своего и соседних участков +1" },
+  { "id": "mine", "name": "Шахта", "icon": "⛏", "kind": "building", "building": "mine", "cost": { "money": 1200 }, "text": "Только на камнях. +6 металла в день" },
+  { "id": "lab", "name": "Лаборатория", "icon": "🔬", "kind": "building", "building": "lab", "cost": { "money": 2600, "metal": 30 }, "text": "+1 к данным за каждый рейс" },
+  { "id": "school", "name": "Школа", "icon": "🏫", "kind": "building", "building": "school", "cost": { "money": 1800 }, "text": "Жителям рядом лучше. Вместе с лазаретом открывает дома 3 уровня" },
+  { "id": "clinic", "name": "Лазарет", "icon": "🏥", "kind": "building", "building": "clinic", "cost": { "money": 1800, "metal": 20 }, "text": "Жителям рядом лучше. Вместе со школой открывает дома 3 уровня" },
+
+  { "id": "grant", "name": "Деньги с Земли", "icon": "💰", "kind": "order", "cost": {}, "now": { "money": 1600 }, "text": "+{now.money} ¢ сразу" },
+  { "id": "troops", "name": "Десантники", "icon": "🪖", "kind": "order", "cost": { "money": 700 }, "now": { "squad": 2 }, "text": "+{now.squad} к силе отряда. Отряд нужен для штурма" },
+  { "id": "shield", "name": "Купол", "icon": "🛡️", "kind": "order", "cost": { "money": 500 }, "now": { "shield": 4 }, "text": "+{now.shield} к защите участка под ударом. На один удар" },
+  { "id": "decoy", "name": "Ложный маяк", "icon": "🎭", "kind": "order", "cost": { "money": 1100 }, "now": { "cancel": 1 }, "text": "Отменяет объявленный ход пришельцев" },
+  { "id": "scouts", "name": "Вторая команда", "icon": "🚩", "kind": "order", "cost": { "money": 600 }, "now": { "orders": 1 }, "text": "+{now.orders} приказ в этом рейсе: займи или штурмуй ещё раз" },
+  { "id": "homestead", "name": "Ярмарка поселенцев", "icon": "🎪", "kind": "order", "cost": {}, "now": { "perResident": 1 }, "text": "+{now.perResident} ¢ за каждого жителя колонии, не больше 4000 ¢" },
+  { "id": "loan", "name": "Кредит Земли", "icon": "🏦", "kind": "order", "cost": {}, "now": { "money": 5000, "debtDay": 90 }, "once": true, "text": "+{now.money} ¢ сразу, но минус {now.debtDay} ¢ каждый день до конца партии. Сгорает" },
+
+  { "id": "frontier", "name": "Закон фронтира", "icon": "🧭", "kind": "policy", "cost": { "money": 400 }, "mod": { "claimPct": -40, "defense": -1 }, "text": "Участки дешевле на 40%. Защита всех участков -1" },
+  { "id": "compact", "name": "Плотный город", "icon": "🏙", "kind": "policy", "cost": { "money": 600 }, "mod": { "compactPct": 60 }, "text": "Налоги +{mod.compactPct}%, пока у тебя не больше 5 участков" },
+  { "id": "trade", "name": "Торговый устав", "icon": "⚖", "kind": "policy", "cost": { "money": 600 }, "mod": { "taxPct": 20 }, "text": "Налоги +{mod.taxPct}%" },
+  { "id": "war_economy", "name": "Военная экономика", "icon": "🏭", "kind": "policy", "cost": { "money": 500 }, "mod": { "repelMoney": 1400, "taxPct": -10 }, "text": "Каждый отбитый удар даёт ещё +{mod.repelMoney} ¢. Налоги -10%" },
+  { "id": "fortress", "name": "Круговая оборона", "icon": "🏰", "kind": "policy", "cost": { "money": 900 }, "mod": { "defense": 2 }, "text": "Защита всех участков +{mod.defense}" },
+  { "id": "ice_export", "name": "Экспорт льда", "icon": "🧊", "kind": "policy", "cost": { "money": 600 }, "mod": { "perSector": { "ice": 70 } }, "text": "+{mod.perSector.ice} ¢ в день за каждый участок льда" },
+  { "id": "ore_cartel", "name": "Рудный картель", "icon": "⛓", "kind": "policy", "cost": { "money": 700 }, "mod": { "perSector": { "ore": 100 } }, "text": "+{mod.perSector.ore} ¢ в день за каждый участок руды" },
+  { "id": "solar_grid", "name": "Солнечная сеть", "icon": "🌞", "kind": "policy", "cost": { "money": 600 }, "mod": { "powerPct": 50, "perSector": { "sun": 40 } }, "text": "Электростанции +{mod.powerPct}%. +{mod.perSector.sun} ¢ в день за каждый гребень света" },
+  { "id": "hydroponics", "name": "Гидропоника", "icon": "🥬", "kind": "policy", "cost": { "money": 500 }, "mod": { "food": 40, "happiness": 6 }, "text": "+{mod.food} еды в день, довольство +{mod.happiness}" },
+  { "id": "decoder", "name": "Дешифровка", "icon": "🧬", "kind": "policy", "cost": { "money": 800 }, "mod": { "data": 1, "offer": 1 }, "text": "+{mod.data} к данным за рейс. В грузе на одну карту больше" }
+]

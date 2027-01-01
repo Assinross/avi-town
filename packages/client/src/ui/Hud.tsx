@@ -1,6 +1,7 @@
-import { BUILDINGS, ECONOMY, SQUAD, TACTICS, TECHS, t, techDesc, techName, UFO_BY_ID, WASTELAND, type BuildingDef, type Cost } from '@avi/data';
-import { DAYS_PER_WEEK, INVASION_LABELS, PRICES, ZONE_BUILD_DAYS, type MilitaryDoctrine, type MilitaryRecipe, type SoldierKit, type SoldierRole, type SquadStance } from '@avi/sim';
+import { BUILDINGS, COLONY, ECONOMY, SQUAD, TACTICS, TECHS, t, techDesc, techName, UFO_BY_ID, WASTELAND, type BuildingDef, type Cost } from '@avi/data';
+import { buildDaysOf, DAYS_PER_WEEK, INVASION_LABELS, PRICES, ZONE_BUILD_DAYS, type MilitaryDoctrine, type MilitaryRecipe, type SoldierKit, type SoldierRole, type SquadStance } from '@avi/sim';
 import { TransitPanel } from './TransitPanel';
+import { ColonyHand, ColonyOffer, ColonyOver, ColonyPanel, type ColonyActions } from './ColonyUi';
 import { MilitaryPanel } from './MilitaryPanel';
 import { CommandCenter, openCommandCenter } from './CommandCenter';
 import { CampaignGameOver, CampaignPanel } from './CampaignUi';
@@ -12,6 +13,8 @@ import { budgetOpen, bunkerOpen, canUndo, card, cityPanels, closeCityPanels, clo
 
 export interface HudActions {
   transit: (cmd: TransitCommand) => void;
+  colony: ColonyActions['colony'];
+  focusSector: ColonyActions['focusSector'];
   openingChoice: (choice: 'recon' | 'fortify') => void;
   setSoldierRole: (id: number, role: SoldierRole) => void;
   equipSoldier: (id: number, kit: SoldierKit) => void;
@@ -207,7 +210,7 @@ function TopBar({ actions }: { actions: HudActions }) {
         <button class={menuOpen.value ? 'active' : ''} onClick={() => (menuOpen.value = !menuOpen.value)} title="Меню игры">☰</button>
         {menuOpen.value && (
           <div class="panel menu">
-            {!h.civic && <>
+            {!h.civic && !h.colony && <>
             <button onClick={() => { openCommandCenter(); menuOpen.value = false; }} title="Штаб, угрозы, оперативный журнал и звуки">🛰 Командный центр</button>
             <button class={researchOpen.value ? 'active' : ''} onClick={toggleResearch} title="Исследования XCOM">
               🔬 Исследования{tech ? ` · ${Math.floor((h.research.progress * 100) / tech.cost)}%` : ''}
@@ -221,7 +224,7 @@ function TopBar({ actions }: { actions: HudActions }) {
               </button>
             )}
             </>}
-            <button onClick={toggleTransit}>🚌 Автобусное депо</button>
+            {!h.colony && <button onClick={toggleTransit}>🚌 Автобусное депо</button>}
             <button class={statsOpen.value ? 'active' : ''} onClick={() => toggleTopPanel('stats')} title="Статистика города и спрос на зоны">📊 Город</button>
             <button class={settingsOpen.value ? 'active' : ''} onClick={() => toggleTopPanel('settings')} title="Настройки: качество графики">⚙ Настройки</button>
             <span class="menu-sep" />
@@ -264,7 +267,7 @@ function ToolCardBody({ x, lack }: { x: ToolDef; lack: string | null }) {
     <>
       <b>{x.label}</b>
       {x.price && <small class={lack ? 'neg' : 'price'}>{x.price}</small>}
-      {d && <small>{d.upkeep} ¢/день · {d.buildDays} дн. · {d.size}x{d.size}</small>}
+      {d && <small>{d.upkeep} ¢/день · {buildDaysOf({ colony: hud.value?.colony ?? null }, d)} дн. · {d.size}x{d.size}</small>}
       {x.info && <small>{x.info}</small>}
       {d?.terrain && <small>только: {d.terrain.map((k) => TERRAIN_NAME[k] ?? k).join(', ')}</small>}
       {lack && <small class="why">{lack}</small>}
@@ -330,17 +333,19 @@ async function checkUpdate(actions: HudActions) {
 function Toolbar({ actions }: { actions: HudActions }) {
   const h = hud.value;
   if (!h) return null;
-  const groups = h.civic ? GROUPS.filter((g) => g.id !== 'xcom' && g.id !== 'defense') : GROUPS;
+  // В колонии без карт доступна только основа: остальное прилетает с грузом
+  const groups = h.colony ? GROUPS.filter((g) => ['inspect', 'road', 'zones', 'infra', 'bulldoze'].includes(g.id)) : h.civic ? GROUPS.filter((g) => g.id !== 'xcom' && g.id !== 'defense') : GROUPS;
   const active = groupOf(tool.value);
   const current = active.tools.find((x) => x.id === tool.value) ?? active.tools[0];
+  const placing = h.colony?.hand.find((c) => tool.value === `c:${c.uid}`);
   const open = groups.find((g) => g.id === drawer.value);
   // Здания, которым нужно неизученное исследование, скрыты - прогрессия открывается постепенно
-  const shown = open?.tools.filter((x) => !x.def || !lockReason(x.def, h)).map((x) =>
+  const shown = open?.tools.filter((x) => !h.colony || !x.def || x.def.category === 'utility').filter((x) => !x.def || !lockReason(x.def, h)).map((x) =>
     h.civic && x.def?.id === 'clinic' ? { ...x, hint: 'Повышает довольство в радиусе 8 клеток. Нужен ток.' } : x,
   ) ?? [];
-  const hiddenCount = (open?.tools.length ?? 0) - shown.length;
+  const hiddenCount = h.colony ? 0 : (open?.tools.length ?? 0) - shown.length;
   let startHint = '';
-  if ((h.bunker || h.civic) && h.day <= DAYS_PER_WEEK && h.stats.population === 0 && tool.value === 'inspect' && !open) {
+  if ((h.bunker || h.civic || h.colony) && h.day <= DAYS_PER_WEEK && h.stats.population === 0 && tool.value === 'inspect' && !open) {
     if (!h.summary.zones.R.some((count) => count > 0)) {
       startHint = 'Проложи дорогу на чистой земле. Вдоль дороги поставь генератор и насосную, разметь жильё и фермы.';
     } else if (h.speed === 0) {
@@ -366,18 +371,21 @@ function Toolbar({ actions }: { actions: HudActions }) {
           {hiddenCount > 0 && <div class="muted">Ещё зданий: {hiddenCount}. Откроются после исследований.</div>}
         </div>
       )}
+      <ColonyHand actions={actions} />
       <div class={startHint ? 'hint start-hint' : 'hint'}>
         {startHint
           ? <span><b>Первый квартал</b> - {startHint}</span>
           : tool.value === 'expedition'
           ? <span>🎒 <b>Экспедиция</b> - выбери точку на карте: бойцы пойдут туда от бункера и откроют полосу тумана. Цена растёт с расстоянием</span>
+          : placing
+          ? <span>{placing.icon} <b>{placing.name}</b> - щёлкни клетку на своей земле у дороги. Ток приходит по дороге от электростанции</span>
           : <span>{current.icon} <b>{current.label}</b>{current.price ? ` · ${current.price}` : ''} - {current.hint}</span>}
         {tool.value !== 'inspect' && <button class="close" onClick={() => (tool.value = 'inspect')} title="Убрать инструмент (Esc)">×</button>}
       </div>
       <div class="panel bottom">
         <div class="bottom-row">
           {groups.map((g) => (
-            <button class={`cat ${active.id === g.id || drawer.value === g.id ? 'active' : ''}`} onClick={() => choose(g)} title={h.civic && g.id === 'services' ? 'Школа и лазарет повышают довольство в ближайших кварталах' : g.tip ?? g.tools[0].hint}>
+            <button class={`cat ${(active.id === g.id && !placing) || drawer.value === g.id ? 'active' : ''}`} onClick={() => choose(g)} title={h.civic && g.id === 'services' ? 'Школа и лазарет повышают довольство в ближайших кварталах' : g.tip ?? g.tools[0].hint}>
               <span class="bicon">{g.icon}</span>
               <span class="cat-label">{g.label}</span>
               <span class="cat-short">{g.id === 'infra' ? 'Сети' : g.label}</span>
@@ -413,17 +421,17 @@ function Toolbar({ actions }: { actions: HudActions }) {
         {touchMode.value
           ? 'Тап - действие · протяжка с инструментом - строить · два пальца - двигать карту · щипок - приближение'
           : 'ЛКМ - строить · ПКМ - двигать карту, щелчок - сбросить инструмент · СКМ - вращать камеру · колесо - приближение · пробел+ЛКМ - двигать карту · Q/E - поворот · Ctrl+Z - отмена · 1-3 скорость, пробел - пауза'}
-        {!h.raid && h.nextRaidDay - h.day <= 5 && h.nextRaidDay > h.day ? ' · ⚠ радиоэфир шумит: скоро налёт' : ''}
+        {!h.colony && !h.raid && h.nextRaidDay - h.day <= 5 && h.nextRaidDay > h.day ? ' · ⚠ радиоэфир шумит: скоро налёт' : ''}
       </div>
     </div>
   );
 }
 
 const INCOME_ROWS: [keyof HudState['budget']['income'], string][] = [
-  ['taxR', 'Налог с жителей'], ['taxC', 'Налог с торговли'], ['taxI', 'Налог с промзоны'], ['taxA', 'Налог с ферм'], ['metal', 'Продажа металла'],
+  ['taxR', 'Налог с жителей'], ['taxC', 'Налог с торговли'], ['taxI', 'Налог с промзоны'], ['taxA', 'Налог с ферм'], ['metal', 'Продажа металла'], ['land', 'Земля и законы'],
 ];
 const EXPENSE_ROWS: [keyof HudState['budget']['expense'], string][] = [
-  ['buildings', 'Содержание зданий'], ['defense', 'Содержание ПВО'], ['services', 'Услуги на жителей'], ['roads', 'Дороги'], ['squad', 'Зарплата отряда'], ['interest', 'Проценты по долгу'],
+  ['buildings', 'Содержание зданий'], ['defense', 'Содержание ПВО'], ['services', 'Услуги на жителей'], ['roads', 'Дороги'], ['squad', 'Зарплата отряда'], ['interest', 'Проценты по долгу'], ['land', 'Содержание земли'],
 ];
 
 /** Бюджет: ставка налога, накопленное за неделю и отчёт за прошлую неделю. */
@@ -435,7 +443,8 @@ function BudgetPanel({ actions }: { actions: HudActions }) {
   const dayOfWeek = ((h.day - 1) % DAYS_PER_WEEK) + 1;
   const cents = (v: number) => Math.floor(v / 100);
   const mood = (ECONOMY.tax.default - b.tax) * ECONOMY.tax.happinessPerPoint;
-  const left = ECONOMY.debt.weeks - b.debtWeeks;
+  const debt = h.colony ? COLONY.debt : ECONOMY.debt;
+  const left = debt.weeks - b.debtWeeks;
   return (
     <div class="panel roster budget">
       <div class="card-head">
@@ -454,13 +463,13 @@ function BudgetPanel({ actions }: { actions: HudActions }) {
       {h.money < 0 && (
         <div class="warn">
           В долгу нельзя строить, только сносить. На долг {ECONOMY.debt.interest}% в неделю.
-          {b.debtWeeks > 0 ? ` Долг больше ${fmt(ECONOMY.debt.limit)} ¢ уже ${b.debtWeeks} нед. - до банкротства ${left} нед.` : ` Долг больше ${fmt(ECONOMY.debt.limit)} ¢ ${ECONOMY.debt.weeks} недель подряд - банкротство.`}
+          {b.debtWeeks > 0 ? ` Долг больше ${fmt(debt.limit)} ¢ уже ${b.debtWeeks} нед. - до банкротства ${left} нед.` : ` Долг больше ${fmt(debt.limit)} ¢ ${debt.weeks} недель подряд - банкротство.`}
         </div>
       )}
       <table>
         <tr><th></th><th>эта неделя</th><th>прошлая</th></tr>
-        {INCOME_ROWS.map(([k, label]) => <tr><td>{label}</td><td>+{fmt(cents(b.income[k]))}</td><td>{last ? `+${fmt(last.income[k])}` : '-'}</td></tr>)}
-        {EXPENSE_ROWS.filter(([k]) => !h.civic || (k !== 'squad' && k !== 'defense')).map(([k, label]) => <tr><td>{label}</td><td>−{fmt(cents(b.expense[k]))}</td><td>{last ? `−${fmt(last.expense[k])}` : '-'}</td></tr>)}
+        {INCOME_ROWS.filter(([k]) => h.colony || k !== 'land').map(([k, label]) => <tr><td>{label}</td><td>+{fmt(cents(b.income[k]))}</td><td>{last ? `+${fmt(last.income[k])}` : '-'}</td></tr>)}
+        {EXPENSE_ROWS.filter(([k]) => (h.colony || k !== 'land') && (!h.civic || (k !== 'squad' && k !== 'defense'))).map(([k, label]) => <tr><td>{label}</td><td>−{fmt(cents(b.expense[k]))}</td><td>{last ? `−${fmt(last.expense[k])}` : '-'}</td></tr>)}
         <tr><td><b>Итог</b></td><td><b>{signed(cents(Object.values(b.income).reduce((a, v) => a + v, 0) - Object.values(b.expense).reduce((a, v) => a + v, 0)))}</b></td><td><b>{last ? signed(last.net) : '-'}</b></td></tr>
       </table>
       <div class="muted">Безработица {h.stats.unemployment}% · жильё со школой и лазаретом {h.stats.serviced}% · в загрязнении {h.stats.polluted}%</div>
@@ -1146,6 +1155,7 @@ function HudBody({ actions }: { actions: HudActions }) {
       <div class="topstack" style={{ top: `${topbarBottom.value + 8}px`, bottom: `${toolbarHeight.value + 8}px` }}>
         <TopBar actions={actions} />
         {!cityPanelOpen && !drawer.value && <CampaignPanel actions={actions} />}
+        {!cityPanelOpen && !drawer.value && <ColonyPanel actions={actions} />}
         {!cityPanelOpen && !drawer.value && <div class="hover">{hoverInfo.value}</div>}
       </div>
       {cityPanelOpen && <div class="city-overlay" onPointerDown={(e) => {
@@ -1155,7 +1165,7 @@ function HudBody({ actions }: { actions: HudActions }) {
           <div class="city-windows">
             <StatsPanel />
             <SettingsPanel actions={actions} />
-            {!hud.value?.civic && <>
+            {!hud.value?.civic && !hud.value?.colony && <>
               <ResearchPanel actions={actions} />
               <SquadPanel actions={actions} />
               <BunkerPanel actions={actions} />
@@ -1168,7 +1178,8 @@ function HudBody({ actions }: { actions: HudActions }) {
       {!cityPanelOpen && <Notes />}
       {!hud.value?.civic && <RaidPanel actions={actions} />}
       {!cityPanelOpen && !commandOpen.value && <Card actions={actions} />}
-      <CampaignGameOver actions={actions} />
+      {hud.value?.colony ? <ColonyOver actions={actions} /> : <CampaignGameOver actions={actions} />}
+      {!cityPanelOpen && <ColonyOffer actions={actions} />}
       <CommandCenter actions={actions} />
       <Toolbar actions={actions} />
 

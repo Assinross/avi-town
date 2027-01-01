@@ -14,6 +14,8 @@ import aliensJson from './defs/aliens.json';
 import squadJson from './defs/squad.json';
 import scenariosJson from './defs/scenarios.json';
 export const SCENARIOS = scenariosJson;
+import colonyJson from './defs/colony.json';
+import cardsJson from './defs/cards.json';
 import militaryJson from './defs/military.json';
 export const MILITARY = militaryJson;
 import tacticsJson from './defs/tactics.json';
@@ -249,6 +251,41 @@ export interface WastelandDef {
     aliens: { fromDay: number; chance: number; crew: string[]; trophy: Cost };
   };
 }
+
+/** Участок планеты: вид земли решает бонус и какие карты он добавит в колоду. */
+export type SectorKind = 'home' | 'nest' | 'plain' | 'ice' | 'ore' | 'sun' | 'crater' | 'signal';
+
+/** Постоянные поправки от законов и земли; суммируются. */
+export interface ColonyMods {
+  money?: number; metal?: number; food?: number; data?: number; offer?: number;
+  powerPct?: number; waterPct?: number; taxPct?: number; compactPct?: number; claimPct?: number;
+  defense?: number; happiness?: number; repelMoney?: number;
+  /** ¢ в день за каждый свой участок этого вида. */
+  perSector?: Partial<Record<SectorKind, number>>;
+}
+
+export interface CardDef {
+  id: string;
+  name: string;
+  icon: string;
+  /** Здание ставится на карту, приказ срабатывает один раз, закон действует постоянно. */
+  kind: 'building' | 'order' | 'policy';
+  cost: Cost;
+  text: string;
+  building?: string;
+  now?: { money?: number; squad?: number; shield?: number; cancel?: number; orders?: number; perResident?: number; debtDay?: number };
+  mod?: ColonyMods;
+  /** После розыгрыша не возвращается в колоду. */
+  once?: boolean;
+}
+
+export const COLONY = colonyJson as Omit<typeof colonyJson, 'sectors' | 'sectorMods' | 'defense'> & {
+  sectors: Record<SectorKind, { name: string; icon: string; bonus: string; cards: string[]; count?: number }>;
+  sectorMods: Partial<Record<SectorKind, ColonyMods>>;
+  defense: Record<string, number>;
+};
+export const CARDS = cardsJson as CardDef[];
+export const CARD_BY_ID: Record<string, CardDef> = Object.fromEntries(CARDS.map((c) => [c.id, c]));
 
 export const BUILDINGS = buildingsJson as BuildingDef[];
 export const BUILDING_BY_ID: Record<string, BuildingDef> = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));

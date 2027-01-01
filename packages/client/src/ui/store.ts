@@ -1,9 +1,10 @@
 import { signal } from '@preact/signals';
 import type { Budget, CampaignState, CrashSite, InvasionKind, JournalEntry, MilitaryState, ResearchState, Resources, SoldierKit, SoldierRole, SquadStance, Stats, TransitState } from '@avi/sim';
+import type { ColonyView } from './colonyView';
 import type { Overlay } from '../render/sceneView';
 
 /** `b:<id>` - поставить здание из @avi/data. */
-export type Tool = 'inspect' | 'busStop' | 'road' | 'zoneR' | 'zoneC' | 'zoneI' | 'zoneA' | 'bulldoze' | 'expedition' | `b:${string}`;
+export type Tool = 'inspect' | 'busStop' | 'road' | 'zoneR' | 'zoneC' | 'zoneI' | 'zoneA' | 'bulldoze' | 'expedition' | `b:${string}` | `c:${number}`;
 
 export interface RaidInfo {
   ufo: string;
@@ -17,6 +18,8 @@ export interface RaidInfo {
 
 export interface HudState {
   civic: { unhoused: number; incomeLoss: number } | null;
+  /** Борьба за землю; null в остальных режимах. */
+  colony: ColonyView | null;
   campaign: CampaignState | null;
   journal: JournalEntry[];
   military: MilitaryState | null;

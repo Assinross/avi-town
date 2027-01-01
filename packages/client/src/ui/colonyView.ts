@@ -1,0 +1,58 @@
+// Снимок партии для интерфейса: все числа, по которым игрок принимает решения, считает симуляция.
+import { CARD_BY_ID, COLONY, type CardDef, type SectorKind } from '@avi/data';
+import {
+  cardCost, cardText, claimCost, colonyMods, countSectors, daysToFlight, garrison, idleDefense, landUpkeep, mergeTwin, mobilizeCost,
+  reachable, sectorCode, sectorDefense, type AlienPlan, type ColonyCard, type ColonyReport, type ColonyState, type SectorOwner, type World,
+} from '@avi/sim';
+
+export interface CardView { uid: number; id: string; plus: boolean; name: string; icon: string; kind: CardDef['kind']; text: string; money: number; metal: number; affordable: boolean; twin: boolean }
+export interface SectorView {
+  index: number; code: string; kind: SectorKind; owner: SectorOwner; hp: number; maxHp: number;
+  /** Почему батареи и радар участка пока не защищают. */
+  idle: string[];
+  reachable: boolean; defense: number; parts: [string, number][]; garrison: number;
+}
+export interface ColonyView {
+  flight: number; days: number; mine: number; theirs: number; orders: number; squad: number; data: number;
+  sectors: SectorView[]; plan: (AlienPlan & { code: string }) | null;
+  offer: CardView[] | null; hand: CardView[]; policies: CardView[];
+  deck: { draw: number; discard: number };
+  claimCost: number; mobilizeCost: number; mobilized: number;
+  /** Доход земли и законов и её содержание, ¢ в день. */
+  landIncome: number; landUpkeep: number;
+  report: ColonyReport | null; ending: string | null; tally: ColonyState['tally'];
+}
+
+function cardView(w: World, card: ColonyCard): CardView {
+  const def = CARD_BY_ID[card.id];
+  const cost = cardCost(card);
+  return {
+    uid: card.uid, id: card.id, plus: !!card.plus, name: def.name, icon: def.icon, kind: def.kind, text: cardText(card),
+    twin: !!mergeTwin(w.colony!, card),
+    ...cost, affordable: cost.money <= w.money && cost.metal <= w.resources.metal,
+  };
+}
+
+export function colonyView(w: World): ColonyView | null {
+  const c = w.colony;
+  if (!c) return null;
+  const cards = (list: ColonyCard[]) => list.map((x) => cardView(w, x));
+  return {
+    flight: c.flight, days: daysToFlight(w), mine: countSectors(c, 'human'), theirs: countSectors(c, 'alien'),
+    orders: c.orders, squad: c.squad, data: c.data,
+    sectors: c.sectors.map((s, i) => {
+      const d = s.owner === 'human' ? sectorDefense(w, i) : { total: 0, parts: [] as [string, number][] };
+      return {
+        index: i, code: sectorCode(w, i), kind: s.kind, owner: s.owner, hp: s.hp, maxHp: s.kind === 'home' ? COLONY.homeHp : COLONY.sectorHp,
+        reachable: reachable(w, i), defense: d.total, parts: d.parts,
+        idle: s.owner === 'human' ? idleDefense(w, i).map((b) => `${CARD_BY_ID[b.def].name}: ${b.build ? `достроят через ${b.build} дн., нужен ток` : 'нет тока'} - соедини дорогой с электростанцией`) : [], garrison: s.owner === 'alien' ? garrison(w, i) : 0,
+      };
+    }),
+    plan: c.plan ? { ...c.plan, code: sectorCode(w, c.plan.target) } : null,
+    offer: c.offer ? cards(c.offer) : null, hand: cards(c.hand), policies: cards(c.policies),
+    deck: { draw: c.draw.length, discard: c.discard.length },
+    claimCost: claimCost(w), mobilizeCost: mobilizeCost(c), mobilized: c.mobilized,
+    landIncome: colonyMods(w).money, landUpkeep: landUpkeep(c),
+    report: c.report, ending: c.ending, tally: { ...c.tally },
+  };
+}

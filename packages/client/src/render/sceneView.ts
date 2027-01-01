@@ -27,6 +27,7 @@ import { TacticalView } from './tacticalView';
 import { Traffic } from './traffic';
 import { WastelandView } from './wastelandView';
 import { BandView } from './bandView';
+import { SectorView } from './sectorView';
 import { SPRITES, SpriteLayer, type Figure } from './sprites/spriteLayer';
 import type { PersonKind } from './sprites/art';
 import { fxFlags, HIGH_QUALITY, type QualityProfile } from '../platform/device';
@@ -93,6 +94,7 @@ export class SceneView {
   private toxicHaze: ToxicHaze;
   private wasteland: WastelandView;
   private band: BandView;
+  private sectors = new SectorView();
   /** Прототип рисованной графики 009: null - обычная 3D-графика. */
   private sprites: SpriteLayer | null = SPRITES ? new SpriteLayer() : null;
   private spriteTint = new THREE.Color();
@@ -215,6 +217,8 @@ export class SceneView {
     this.scene.add(this.wasteland.group);
     this.band = new BandView(labelLayer);
     this.scene.add(this.band.group);
+    this.scene.add(this.sectors.group);
+    this.setSky();
     // Броневик едет с мигалкой: машины на его клетках останавливаются
     this.traffic.onConvoy = (cell) => this.wasteland.convoyCells(this.world).includes(cell) || this.recovery.occupiesRoad(cell);
   }
@@ -251,6 +255,11 @@ export class SceneView {
     if (this.preview.instanceColor) this.preview.instanceColor.needsUpdate = true;
   }
 
+  /** Над планетой - чёрное небо, над городом - обычное. */
+  private setSky() {
+    this.daySky.setHex(this.world.colony ? 0x232a38 : PALETTE.sky);
+  }
+
   setOverlay(mode: Overlay) {
     this.overlayMode = mode;
     this.overlayRevision = -1;
@@ -259,6 +268,8 @@ export class SceneView {
   /** Подменить мир (загрузка/новая игра) - всё перестраивается. */
   setWorld(w: World) {
     this.world = w;
+    this.setSky();
+    this.sectors.reset();
     this.map.reset();
     this.traffic.reset();
     this.signs.reset();
@@ -456,6 +467,7 @@ export class SceneView {
       this.syncAa();
     }
     this.updateOverlay();
+    this.sectors.update(this.world, this.time);
     this.fogView.update(this.world);
     this.fogView.group.visible = !mission;
     this.toxicHaze.update(this.world, this.time, dark);

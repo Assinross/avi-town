@@ -8,12 +8,13 @@ import { newCampaign } from './campaign';
 import { newMilitary } from './military';
 import { startScenario } from './scenario';
 import type { Mission } from './tactical';
+import type { ColonyState } from './colony';
 import { newTransit, type TransitState } from './transit';
 
 export type Terrain = 'wasteland' | 'soil' | 'contaminated' | 'water' | 'rock';
 export type TileObject = 'none' | 'road' | 'ruin' | 'tree' | 'rubble' | 'zone' | 'building' | 'crash';
 export type ZoneType = 'R' | 'C' | 'I' | 'A';
-export type GameMode = 'ufo' | 'peaceful';
+export type GameMode = 'ufo' | 'peaceful' | 'colony';
 export type CampaignPhase = 'contact' | 'invasion' | 'counterattack';
 export type CampaignScenario = 'frontier' | 'salvage' | 'science';
 export type OpeningChoice = 'recon' | 'fortify' | 'none';
@@ -127,8 +128,8 @@ export interface Stats {
   polluted: number;
 }
 
-export type IncomeItem = 'taxR' | 'taxC' | 'taxI' | 'taxA' | 'metal';
-export type ExpenseItem = 'buildings' | 'defense' | 'services' | 'roads' | 'squad' | 'interest';
+export type IncomeItem = 'taxR' | 'taxC' | 'taxI' | 'taxA' | 'metal' | 'land';
+export type ExpenseItem = 'buildings' | 'defense' | 'services' | 'roads' | 'squad' | 'interest' | 'land';
 
 /** Итог закрытой недели: статьи в ¢, net - на сколько изменилась казна. */
 export interface WeekReport {
@@ -416,7 +417,8 @@ export type GameEvent =
   | { type: 'recoveryStarted'; x: number; y: number }
   | { type: 'recoveryCompleted'; x: number; y: number; restoredZones: number }
   | { type: 'homeOccupied'; x: number; y: number; source: OccupiedHome['source'] }
-  | { type: 'homeFreed'; x: number; y: number };
+  | { type: 'homeFreed'; x: number; y: number }
+  | { type: 'colonyNews'; text: string };
 
 /** Краткоживущие эффекты для отрисовки (выстрелы, взрывы); не сохраняются. */
 export type Fx =
@@ -459,6 +461,8 @@ export interface World {
   version: number;
   /** Городская симуляция режима без НЛО. В старых сохранениях и режиме с НЛО - null. */
   civic: CivicState | null;
+  /** Борьба за землю планеты (colony.ts); в остальных режимах null. */
+  colony: ColonyState | null;
   /** В мирном режиме кампании нет. */
   campaign: CampaignState | null;
   /** Военная промышленность и специализация; в мирном режиме отсутствует. */
@@ -519,7 +523,7 @@ export interface World {
   fx: Fx[];
 }
 
-export const SAVE_VERSION = 25;
+export const SAVE_VERSION = 26;
 
 /** Первый налёт - примерно через год (330-390 день): год на развитие города и накопление на первую ПВО. */
 export const RAID_FIRST_DAY = 330;
@@ -565,8 +569,8 @@ export function emptyStats(): Stats {
 
 export function emptyLedger(): Pick<Budget, 'income' | 'expense'> {
   return {
-    income: { taxR: 0, taxC: 0, taxI: 0, taxA: 0, metal: 0 },
-    expense: { buildings: 0, defense: 0, services: 0, roads: 0, squad: 0, interest: 0 },
+    income: { taxR: 0, taxC: 0, taxI: 0, taxA: 0, metal: 0, land: 0 },
+    expense: { buildings: 0, defense: 0, services: 0, roads: 0, squad: 0, interest: 0, land: 0 },
   };
 }
 
@@ -575,7 +579,8 @@ export function newBudget(): Budget {
 }
 
 export function createWorld(seed: number, size = 64, mode: GameMode = 'ufo'): World {
-  const peaceful = mode === 'peaceful';
+  // В колонии, как и в мирном городе, нет старой кампании с налётами; соперник там другой
+  const peaceful = mode !== 'ufo';
   const rng = seedRng(seed);
   const wet = noiseField(rng, size, 12);
   const toxic = noiseField(rng, size, 9);
@@ -590,7 +595,8 @@ export function createWorld(seed: number, size = 64, mode: GameMode = 'ufo'): Wo
     tiles.push({ terrain, object: 'none', variant: nextU32(rng) & 255, zone: null, level: 0, root: -1, def: null, hp: 0, powered: false, watered: false, build: 0, lot: 0, road: 0 });
   }
   const w: World = {
-    version: SAVE_VERSION, civic: peaceful ? { homes: {}, unhoused: 0, campCenter: -1, camps: {}, incomeLoss: 0 } : null,
+    version: SAVE_VERSION, civic: mode === 'peaceful' ? { homes: {}, unhoused: 0, campCenter: -1, camps: {}, incomeLoss: 0 } : null,
+    colony: null,
     campaign: peaceful ? null : newCampaign(),
     military: peaceful ? null : newMilitary(),
     seed, size, rng, tick: 0, day: 1, speed: 1,
@@ -654,6 +660,13 @@ export function hashWorld(w: World): string {
     mix(c.wrecksCleared); mix(c.nestsCleared); mix(c.peakPopulation); mix(c.collapseDays);
     mix(['locked', 'preparing', 'incoming', 'crashed', 'destroyed'].indexOf(c.finalStatus));
     mix(c.finalLaunchDay ?? -1);
+  }
+  if (w.colony) {
+    const c = w.colony;
+    mix(c.flight); mix(c.orders); mix(c.squad); mix(c.data); mix(c.shield); mix(c.mobilized); mix(c.debtDay);
+    for (const s of c.sectors) { mix(['none', 'human', 'alien'].indexOf(s.owner)); mix(s.hp); }
+    for (const pile of [c.draw, c.discard, c.hand, c.policies, c.offer ?? []]) for (const card of pile) mix(card.uid * 2 + (card.plus ? 1 : 0));
+    if (c.plan) { mix(c.plan.target); mix(c.plan.power); }
   }
   if (w.civic) {
     mix(w.civic.unhoused); mix(w.civic.campCenter); mix(w.civic.incomeLoss);

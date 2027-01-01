@@ -2,6 +2,7 @@
 
 import { BUILDING_BY_ID, RECOVERY, SQUAD, TACTICS, TECH_BY_ID, UPGRADE_BY_ID, WASTELAND, type Cost } from '@avi/data';
 import { BAND_TARGET, checkUpgrade, dispatchConvoy, hasGarage } from './bunker';
+import { buildDaysOf, colonyCommand, ownLand, type ColonyCommand, type ColonyReason } from './colony';
 import { clampTax } from './economy';
 import { syncTransit, transitCommand, type TransitCommand, type TransitState } from './transit';
 import { exploredAt, expeditionCost, irradiated, launchExpedition, reveal, scoutsFor } from './explore';
@@ -21,6 +22,7 @@ export { PRICES };
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
 
 export type Command = TransitCommand
+  | ColonyCommand
   | { type: 'buildRoad'; x: number; y: number }
   | { type: 'zone'; rect: Rect; zone: ZoneType }
   | { type: 'bulldoze'; rect: Rect }
@@ -50,7 +52,7 @@ export type ReasonCode =
   | 'out_of_map' | 'no_money' | 'no_resources' | 'blocked' | 'no_road' | 'nothing' | 'water'
   | 'wrong_terrain' | 'not_researched' | 'no_lab' | 'busy' | 'no_squad' | 'squad_full' | 'game_over' | 'unknown'
   | 'fog' | 'radiation' | 'no_path' | 'no_bunker' | 'no_food' | 'no_depot' | 'stop_limit' | 'bad_stop' | 'transit_growth'
-  | 'peaceful_mode' | 'no_workshop';
+  | 'peaceful_mode' | 'no_workshop' | 'not_yours' | 'need_card' | ColonyReason;
 
 export type CommandResult = { ok: true; cost: number; count: number } | { ok: false; reason: ReasonCode };
 
@@ -176,17 +178,20 @@ export function clearTile(t: Tile) {
 }
 
 /** Проверка постройки здания в точке (левый верхний угол). */
-export function checkBuilding(w: World, defId: string, x: number, y: number): CommandResult {
+export function checkBuilding(w: World, defId: string, x: number, y: number, card = false): CommandResult {
   const def = BUILDING_BY_ID[defId];
   if (defId === 'bus_depot' && w.tiles.some((t) => t.object === 'building' && t.def === defId)) return { ok: false, reason: 'stop_limit' };
   if (!def || def.fixed) return { ok: false, reason: 'unknown' };
   if (w.civic && (def.category === 'xcom' || def.category === 'defense')) return { ok: false, reason: 'peaceful_mode' };
-  if (def.requires && !w.research.done.includes(def.requires)) return { ok: false, reason: 'not_researched' };
+  // В колонии без карты доступны только сети: ток и вода
+  if (w.colony && !card && def.category !== 'utility') return { ok: false, reason: 'need_card' };
+  if (!card && def.requires && !w.research.done.includes(def.requires)) return { ok: false, reason: 'not_researched' };
   let road = false;
   for (let dy = 0; dy < def.size; dy++) {
     for (let dx = 0; dx < def.size; dx++) {
       const t = tileAt(w, x + dx, y + dy);
       if (!t) return { ok: false, reason: 'out_of_map' };
+      if (!ownLand(w, x + dx, y + dy)) return { ok: false, reason: 'not_yours' };
       if (!exploredAt(w, x + dx, y + dy)) return { ok: false, reason: 'fog' };
       if (irradiated(w, x + dx, y + dy)) return { ok: false, reason: 'radiation' };
       if (def.terrain && !def.terrain.includes(t.terrain)) return { ok: false, reason: 'wrong_terrain' };
@@ -195,6 +200,8 @@ export function checkBuilding(w: World, defId: string, x: number, y: number): Co
     }
   }
   if (!road) return { ok: false, reason: 'no_road' };
+  // Карту оплачивает colonyCommand по её собственной цене
+  if (card) return { ok: true, cost: 0, count: 1 };
   if (!canAfford(w, def.cost)) return { ok: false, reason: (def.cost.money ?? 0) > w.money ? 'no_money' : 'no_resources' };
   return { ok: true, cost: def.cost.money ?? 0, count: 1 };
 }
@@ -229,6 +236,17 @@ export function applyCommand(w: World, cmd: Command, history?: History): Command
   switch (cmd.type) {
     case 'placeBusStop': case 'removeBusStop': case 'buyBusStop': case 'buyBus': case 'upgradeBus': case 'expandBusStops': case 'setBusRoute': {
       const res = transitCommand(w, cmd);
+      if (res.ok) history?.clear();
+      return res;
+    }
+    case 'takeCard': case 'scrapCard': case 'skipOffer': case 'rerollOffer': case 'playCard': case 'discardCard':
+    case 'dropPolicy': case 'upgradeCard': case 'mergeCard': case 'claimSector': case 'assaultSector': case 'mobilize': {
+      const res = colonyCommand(w, cmd, (def) => {
+        if (cmd.type !== 'playCard' || cmd.x === undefined || cmd.y === undefined) return { ok: false, reason: 'nothing' };
+        const check = checkBuilding(w, def.building!, cmd.x, cmd.y, true);
+        if (check.ok) raise(w, def.building!, cmd.x, cmd.y);
+        return check as ReturnType<typeof colonyCommand>;
+      });
       if (res.ok) history?.clear();
       return res;
     }
@@ -500,6 +518,25 @@ export function removeCrash(w: World) {
   w.crash = null;
 }
 
+/** Поставить стройплощадку здания; место уже проверено checkBuilding. */
+function raise(w: World, defId: string, x: number, y: number, touch: (idx: number) => void = (idx) => markChanged(w, idx)) {
+  const def = BUILDING_BY_ID[defId];
+  const root = y * w.size + x;
+  for (let dy = 0; dy < def.size; dy++) {
+    for (let dx = 0; dx < def.size; dx++) {
+      const idx = (y + dy) * w.size + x + dx;
+      touch(idx);
+      const t = w.tiles[idx];
+      clearTile(t);
+      t.object = 'building';
+      t.def = def.id;
+      t.root = root;
+      t.hp = def.hp;
+      t.build = buildDaysOf(w, def);
+    }
+  }
+}
+
 function run(w: World, cmd: Extract<Command, { type: 'buildRoad' | 'zone' | 'bulldoze' | 'placeBuilding' }>, h?: History): CommandResult {
   const touch = (idx: number) => {
     h?.touch(w, idx);
@@ -509,6 +546,7 @@ function run(w: World, cmd: Extract<Command, { type: 'buildRoad' | 'zone' | 'bul
     case 'buildRoad': {
       const t = tileAt(w, cmd.x, cmd.y);
       if (!t) return { ok: false, reason: 'out_of_map' };
+      if (!ownLand(w, cmd.x, cmd.y)) return { ok: false, reason: 'not_yours' };
       if (!exploredAt(w, cmd.x, cmd.y)) return { ok: false, reason: 'fog' };
       if (t.terrain === 'water') return { ok: false, reason: 'water' };
       if (t.object === 'road') return { ok: false, reason: 'nothing' };
@@ -525,7 +563,8 @@ function run(w: World, cmd: Extract<Command, { type: 'buildRoad' | 'zone' | 'bul
     }
     case 'zone': {
       const all = [...rectTiles(w, cmd.rect)];
-      const cells = all.filter((c) => canZone(w.tiles[c.idx], cmd.zone) && w.explored[c.idx] && !irradiated(w, c.x, c.y));
+      if (all.length && !all.some((c) => ownLand(w, c.x, c.y))) return { ok: false, reason: 'not_yours' };
+      const cells = all.filter((c) => ownLand(w, c.x, c.y) && canZone(w.tiles[c.idx], cmd.zone) && w.explored[c.idx] && !irradiated(w, c.x, c.y));
       if (!cells.length) return { ok: false, reason: all.some((c) => !w.explored[c.idx]) ? 'fog' : all.some((c) => irradiated(w, c.x, c.y)) ? 'radiation' : 'blocked' };
       const cost = cells.length * PRICES.zone;
       if (w.money < cost) return { ok: false, reason: 'no_money' };
@@ -545,7 +584,7 @@ function run(w: World, cmd: Extract<Command, { type: 'buildRoad' | 'zone' | 'bul
       const lots = new Set<number>();
       for (const c of rectTiles(w, cmd.rect)) {
         const t = w.tiles[c.idx];
-        if (t.object === 'none' || t.object === 'crash' || !w.explored[c.idx]) continue;
+        if (t.object === 'none' || t.object === 'crash' || !w.explored[c.idx] || !ownLand(w, c.x, c.y)) continue;
         // Бункер не сносится
         if (t.object === 'building' && BUILDING_BY_ID[t.def!]?.fixed) continue;
         if (t.object === 'zone') {
@@ -595,20 +634,7 @@ function run(w: World, cmd: Extract<Command, { type: 'buildRoad' | 'zone' | 'bul
       const res = checkBuilding(w, cmd.def, cmd.x, cmd.y);
       if (!res.ok) return res;
       const def = BUILDING_BY_ID[cmd.def];
-      const root = cmd.y * w.size + cmd.x;
-      for (let dy = 0; dy < def.size; dy++) {
-        for (let dx = 0; dx < def.size; dx++) {
-          const idx = (cmd.y + dy) * w.size + cmd.x + dx;
-          touch(idx);
-          const t = w.tiles[idx];
-          clearTile(t);
-          t.object = 'building';
-          t.def = def.id;
-          t.root = root;
-          t.hp = def.hp;
-          t.build = def.buildDays;
-        }
-      }
+      raise(w, cmd.def, cmd.x, cmd.y, touch);
       pay(w, def.cost);
       reveal(w, cmd.x + (def.size >> 1), cmd.y + (def.size >> 1), WASTELAND.reveal.build);
       return res;

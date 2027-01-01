@@ -1,7 +1,8 @@
 // Экономика города: налоги и расходы копятся в бюджет недели, в первый день новой недели переходят
 // в казну одним отчётом. Долг больше предела несколько недель подряд - банкротство, конец игры.
 
-import { ECONOMY } from '@avi/data';
+import { COLONY, ECONOMY } from '@avi/data';
+import { colonyMods, landUpkeep } from './colony';
 import { emptyLedger, type ExpenseItem, type IncomeItem, type WeekReport, type World, type ZoneType } from './world';
 
 /** Итоги дня для бюджета: базы налогов (сотые доли ¢ при ставке 10%) и расходы в ¢. */
@@ -30,11 +31,12 @@ export function accrueDay(w: World, d: DayTotals): { income: number; upkeep: num
   const jobs = d.jobs.C + d.jobs.I + d.jobs.A;
   const housed = d.housed ?? d.pop;
   const { employed } = employment(d.pop, jobs, housed);
-  const rate = (b.tax * (100 - (w.civic?.incomeLoss ?? 0))) / 100;
+  const land = w.colony ? colonyMods(w) : null;
+  const rate = (b.tax * (100 - (w.civic?.incomeLoss ?? 0)) * (100 + (land?.taxPct ?? 0))) / 10000;
   // Налог платят только занятые жители и занятые рабочие места
   const taxR = housed ? Math.floor((d.residentBase * employed * rate) / (housed * 10)) : 0;
   const job = (z: 'C' | 'I' | 'A') => (jobs ? Math.floor((d.jobs[z] * ECONOMY.jobTax[z] * employed * rate) / (jobs * 10)) : 0);
-  const income: Record<IncomeItem, number> = { taxR, taxC: job('C'), taxI: job('I'), taxA: job('A'), metal: 0 };
+  const income: Record<IncomeItem, number> = { taxR, taxC: job('C'), taxI: job('I'), taxA: job('A'), metal: 0, land: (land?.money ?? 0) * 100 };
   const expense: Record<ExpenseItem, number> = {
     buildings: d.buildings * 100,
     defense: d.defense * 100,
@@ -42,6 +44,7 @@ export function accrueDay(w: World, d: DayTotals): { income: number; upkeep: num
     roads: d.roads * 100,
     squad: d.squad * 100,
     interest: 0,
+    land: w.colony ? landUpkeep(w.colony) * 100 : 0,
   };
   let inc = 0, exp = 0;
   for (const k of Object.keys(income) as IncomeItem[]) { b.income[k] += income[k]; inc += income[k]; }
@@ -68,12 +71,14 @@ export function closeWeek(w: World, week: number) {
     w.money -= expense.interest;
     net -= expense.interest;
   }
-  b.debtWeeks = w.money < -ECONOMY.debt.limit ? b.debtWeeks + 1 : 0;
+  // Партия на планете короткая, поэтому и терпение кредиторов меньше
+  const debt = w.colony ? COLONY.debt : ECONOMY.debt;
+  b.debtWeeks = w.money < -debt.limit ? b.debtWeeks + 1 : 0;
   const report: WeekReport = { week, income, expense, net, unemployment: w.stats.unemployment, debtWeeks: b.debtWeeks };
   b.last = report;
   Object.assign(b, emptyLedger());
   w.events.push({ type: 'weekReport', report });
-  if (b.debtWeeks >= ECONOMY.debt.weeks) {
+  if (b.debtWeeks >= debt.weeks) {
     w.over = 'bankrupt';
     w.speed = 0;
     w.events.push({ type: 'bankrupt' });

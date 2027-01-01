@@ -182,6 +182,14 @@ const MIGRATIONS: Record<number, (w: Raw) => Raw> = { 2: migrate2to3, 3: migrate
   },
   23: (w: Raw) => ({ ...w, occupiedHomes: [] }),
   // Бывшие проспекты остаются дорогами, но становятся обычными улицами.
+  // Режим колонии и строка бюджета "земля"; у старых городов колонии нет.
+  25: (w: Raw) => {
+    for (const ledger of [w.budget, w.budget?.last]) {
+      if (ledger?.income) ledger.income.land ??= 0;
+      if (ledger?.expense) ledger.expense.land ??= 0;
+    }
+    return { ...w, colony: null };
+  },
   24: (w: Raw) => { for (const t of w.tiles) t.road = 0; return w; },
 };
 
@@ -214,7 +222,8 @@ export function deserialize(json: string): LoadResult {
     const world: World = {
       mission: null, fight: null, band: null, ...raw,
       civic: raw.civic ?? null,
-      campaign: raw.civic ? null : (raw.campaign ?? migratedCampaign(raw as World)),
+      colony: raw.colony ?? null,
+      campaign: raw.civic || raw.colony ? null : (raw.campaign ?? migratedCampaign(raw as World)),
       version: SAVE_VERSION,
       stats: { ...emptyStats(), ...raw.stats },
       changes: [], events: [], fx: [],
@@ -279,7 +288,7 @@ export function deserialize(json: string): LoadResult {
       }));
 
     world.squadStance ??= 'balanced';
-    world.military = world.civic ? null : (world.military ?? newMilitary());
+    world.military = world.civic || world.colony ? null : (world.military ?? newMilitary());
     if (world.military) {
       const original = world.military;
       const defaults = newMilitary();
