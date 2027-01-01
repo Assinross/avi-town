@@ -5,13 +5,39 @@ import * as THREE from 'three';
 import type { Model } from './models';
 import type { LightAnchor, LightKind } from './nightPlan';
 
+/** Перевод цвета в линейный свет дорогой, а красок в игре немного: считаем каждую один раз. */
+const COLORS = new Map<number, THREE.Color>();
+function linear(hex: number): THREE.Color {
+  let c = COLORS.get(hex);
+  if (!c) COLORS.set(hex, c = new THREE.Color(hex));
+  return c;
+}
+
 export class GeoBuilder {
   /** Огни участка: собираются вместе с геометрией и ночью становятся слоем света. */
   readonly lights: LightAnchor[] = [];
-  private pos: number[] = [];
-  private nrm: number[] = [];
-  private col: number[] = [];
-  private c = new THREE.Color();
+  // Буферы растут вдвое: плотный квартал - больше сотни тысяч вершин, обычные списки на нём тормозят
+  private pos = new Float32Array(6144);
+  private nrm = new Float32Array(6144);
+  private col = new Float32Array(6144);
+  /** Сколько чисел занято в каждом буфере. */
+  private used = 0;
+  private ab = new THREE.Vector3();
+  private ad = new THREE.Vector3();
+
+  /** Место ещё под count чисел; возвращает, откуда писать. */
+  private take(count: number): number {
+    const from = this.used;
+    this.used += count;
+    if (this.used > this.pos.length) {
+      const size = Math.max(this.used, this.pos.length * 2);
+      const grow = (old: Float32Array) => { const next = new Float32Array(size); next.set(old); return next; };
+      this.pos = grow(this.pos);
+      this.nrm = grow(this.nrm);
+      this.col = grow(this.col);
+    }
+    return from;
+  }
 
   /** Якорь огня в мировых координатах: центр, поворот фасада, цвет и размер. */
   light(kind: LightKind, x: number, y: number, z: number, rot: number, seed: number, color: number, w: number, h: number, level = 0) {
@@ -20,13 +46,16 @@ export class GeoBuilder {
 
   // aoBelow/ao: вершины не выше aoBelow затемняются множителем ao - тень у земли
   private tri(a: THREE.Vector3, b: THREE.Vector3, d: THREE.Vector3, color: number, aoBelow = -Infinity, ao = 1) {
-    const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(d, a)).normalize();
-    this.c.setHex(color);
-    for (const p of [a, b, d]) {
+    const n = this.ab.subVectors(b, a).cross(this.ad.subVectors(d, a)).normalize();
+    const c = linear(color);
+    let at = this.take(9);
+    const { pos, nrm, col } = this;
+    for (let k = 0; k < 3; k++, at += 3) {
+      const p = k === 0 ? a : k === 1 ? b : d;
       const f = p.y <= aoBelow ? ao : 1;
-      this.pos.push(p.x, p.y, p.z);
-      this.nrm.push(n.x, n.y, n.z);
-      this.col.push(this.c.r * f, this.c.g * f, this.c.b * f);
+      pos[at] = p.x; pos[at + 1] = p.y; pos[at + 2] = p.z;
+      nrm[at] = n.x; nrm[at + 1] = n.y; nrm[at + 2] = n.z;
+      col[at] = c.r * f; col[at + 1] = c.g * f; col[at + 2] = c.b * f;
     }
   }
 
@@ -146,19 +175,21 @@ export class GeoBuilder {
   model(m: Model, x: number, y0: number, z: number, scale: number, rot = 0) {
     const cos = Math.cos(rot), sin = Math.sin(rot);
     const { pos, nrm, col } = m;
-    for (let i = 0; i < pos.length; i += 3) {
+    let at = this.take(pos.length);
+    const P = this.pos, N = this.nrm;
+    this.col.set(col, at);
+    for (let i = 0; i < pos.length; i += 3, at += 3) {
       const dx = pos[i] * scale, dz = pos[i + 2] * scale;
-      this.pos.push(x + dx * cos - dz * sin, y0 + pos[i + 1] * scale, z + dx * sin + dz * cos);
-      this.nrm.push(nrm[i] * cos - nrm[i + 2] * sin, nrm[i + 1], nrm[i] * sin + nrm[i + 2] * cos);
-      this.col.push(col[i], col[i + 1], col[i + 2]);
+      P[at] = x + dx * cos - dz * sin; P[at + 1] = y0 + pos[i + 1] * scale; P[at + 2] = z + dx * sin + dz * cos;
+      N[at] = nrm[i] * cos - nrm[i + 2] * sin; N[at + 1] = nrm[i + 1]; N[at + 2] = nrm[i] * sin + nrm[i + 2] * cos;
     }
   }
 
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, this.used), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.nrm.slice(0, this.used), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col.slice(0, this.used), 3));
     return g;
   }
 }

@@ -58,8 +58,8 @@ export interface Place {
 export interface MapUpdate {
   /** Поменялся набор мест - агентов (семьи, пешеходов) пора пересоздать. */
   places: boolean;
-  /** Поменялись клетки с зеброй - чанки дорог надо перерисовать. */
-  crossings: boolean;
+  /** Клетки, где поменялись зебра, въезд, главная улица или стыки дорог: перерисовать их чанки. */
+  redraw: number[];
 }
 
 const KAY = 0.5;
@@ -122,7 +122,7 @@ export class CityMap {
 
   /** Пересчитать план под мир. Дёшево вызывать каждый кадр: работа только при изменении мира. */
   update(w: World): MapUpdate {
-    if (this.world === w && this.revision === w.revision) return { places: false, crossings: false };
+    if (this.world === w && this.revision === w.revision) return { places: false, redraw: [] };
     this.world = w;
     this.revision = w.revision;
     this.size = w.size;
@@ -133,6 +133,7 @@ export class CityMap {
     // Граф обычных улиц: роли клеток нужны до разметки и маршрутизации.
     this.graph.build(w);
     // Соседи-дороги: нужны и зебрам, и светофорам, и поворотам
+    const maskBefore = this.roadMask;
     this.roadMask = new Uint8Array(n);
     for (let y = 0; y < w.size; y++) {
       for (let x = 0; x < w.size; x++) {
@@ -204,8 +205,6 @@ export class CityMap {
     // Главные улицы: от них зависят разметка, светофоры и кто едет первым
     const mainBefore = this.main;
     this.main = mainStreets(w);
-    let mainDone = mainBefore.length !== this.main.length;
-    for (let i = 0; !mainDone && i < this.main.length; i++) if (this.main[i] !== mainBefore[i]) mainDone = true;
     // Зебры: только у перекрёстков и у входа в школу и лазарет
     const before = this.crossings;
     const after = this.crossingCells(w, [...schools, ...clinics]);
@@ -224,17 +223,17 @@ export class CityMap {
       const side = p.dir ^ 1;
       if (!(mask & (1 << side))) driveways[p.road] |= 1 << side;
     }
-    let drivewaysDone = this.driveways.length !== n;
-    for (let i = 0; !drivewaysDone && i < n; i++) if (driveways[i] !== this.driveways[i]) drivewaysDone = true;
+    const redraw: number[] = [];
+    for (let i = 0; i < n; i++) {
+      if (driveways[i] !== this.driveways[i] || this.main[i] !== mainBefore[i] || this.roadMask[i] !== maskBefore[i] || after.has(i) !== before.has(i)) redraw.push(i);
+    }
     this.driveways = driveways;
-    let crossingsDone = mainDone || after.size !== before.size;
-    if (!crossingsDone) for (const c of after) if (!before.has(c)) { crossingsDone = true; break; }
     const signature = [homes, jobs, schools, clinics, shops, farms].map((l) => l.map((p) => `${p.road}:${p.weight}`).join(',')).join('|')
       + '|' + JSON.stringify([w.transit.stops, this.busRoutes])
       + '|' + this.parking.map((p) => `${p.id}:${p.road}:${p.x}:${p.z}`).join(',');
     const places = signature !== this.signature;
     this.signature = signature;
-    return { places, crossings: crossingsDone || places || drivewaysDone };
+    return { places, redraw };
   }
 
   /** Новый мир (новая игра, загрузка): план считается заново. */

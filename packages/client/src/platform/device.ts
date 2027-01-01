@@ -90,16 +90,26 @@ export function qualityProfile(): QualityProfile {
 }
 
 // Темп кадров: игра рисует не чаще, чем позволяет охлаждение ноутбука.
-// На паузе экран почти статичен - десяти кадров хватает побиться глазу.
-/** Кадров в секунду, пока время идёт. */
+// Плавность нужна, пока игрок двигает камеру или мышь; нетронутый экран рисуем реже.
+/** Кадров в секунду, пока время идёт, а игрок смотрит. */
 export const PLAY_HZ = 30;
-/** Кадров в секунду на паузе города. */
-export const PAUSE_HZ = 10;
+/** Кадров в секунду на паузе, когда игрок отошёл. */
+export const IDLE_HZ = 10;
+/** Сколько секунд после ввода держать полную плавность: камера успевает доехать. */
+const ACTIVE_FOR = 1.5;
+/** Через сколько секунд без ввода пауза считается простоем. */
+const IDLE_AFTER = 20;
 
-/** Темп кадров: в игре 30, на паузе 10; в бою разведка идёт в реальном времени - не тормозим игру. */
-export function drawHz(speed: number, inMission: boolean): number {
-  return speed === 0 && !inMission ? PAUSE_HZ : PLAY_HZ;
+/** Темп кадров: activeHz - под рукой игрока, 30 - в игре и на паузе, 10 - забытая пауза. В бою разведка идёт в реальном времени. */
+export function drawHz(speed: number, inMission: boolean, sinceInput: number, activeHz: number): number {
+  if (sinceInput < ACTIVE_FOR) return activeHz;
+  return speed === 0 && !inMission && sinceInput > IDLE_AFTER ? IDLE_HZ : PLAY_HZ;
 }
+
+/** Дрожание vsync: кадр, пришедший на пару миллисекунд раньше срока, рисуем, иначе теряется целый такт экрана. */
+const EARLY = 0.004;
+/** Пора ли рисовать: waited - секунды с прошлого кадра. */
+export const frameDue = (waited: number, hz: number) => waited >= 1 / hz - EARLY;
 
 // Эффекты, которые можно выключить для сравнения вида и стоимости: ?fx=-outline,-bloom (минус - выключить).
 // streets - улицы лентой с тротуарами (render/streets/), выключено - прежние плитки KayKit;

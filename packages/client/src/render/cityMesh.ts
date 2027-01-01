@@ -45,7 +45,7 @@ export function buildChunkGeometry(w: World, x0: number, y0: number, n: number, 
       if (skip?.(t)) continue;
       const top = t.terrain === 'water' ? WATER_TOP : 0;
       g.box(cx, -0.6, cz, 1, 0.6 + top, 1, PALETTE.dirtSide, 0, groundColor(t, !!w.civic, w.colony ? lunarColor(w, t, x, y) : null));
-      if (w.colony && sectorAt(w, x, y) < 0) { addPeak(g, t.variant, cx, cz); continue; }
+      if (w.colony && sectorAt(w, x, y) < 0) { addPeak(g, w, t.variant, x, y); continue; }
       addTerrainDetail(g, t, cx, cz);
       if (w.colony && t.object === 'none' && t.terrain === 'wasteland' && t.variant % 19 === 0) addCrater(g, t.variant, cx, cz);
       addObject(g, w, t, x, y, cx, cz, map);
@@ -129,12 +129,16 @@ function addTerrainDetail(g: GeoBuilder, t: Tile, cx: number, cz: number) {
   }
 }
 
-/** Клетка гор: скала с соседними сливается в хребет. */
-function addPeak(g: GeoBuilder, v: number, cx: number, cz: number) {
+/** Клетка гор: скала с соседними сливается в хребет. У края участка скала уже и не заходит на землю под стройку. */
+function addPeak(g: GeoBuilder, w: World, v: number, x: number, y: number) {
+  const cx = x + 0.5, cz = y + 0.5;
+  let edge = false;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (tileAt(w, x + dx, y + dy) && sectorAt(w, x + dx, y + dy) >= 0) edge = true;
+  const spread = edge ? 0 : 1;
   const h = 0.55 + rnd(v, 60) * 0.95;
   const at = (dx: number, dz: number, rot: number) => new THREE.Matrix4().makeRotationY(rot).setPosition(cx + dx, 0, cz + dz);
-  g.cylinder(at((rnd(v, 61) - 0.5) * 0.3, (rnd(v, 62) - 0.5) * 0.3, rnd(v, 63) * 3), 0.72, h, pick([0x7d7b7f, 0x88868a, 0x737176], v), 6, 0xc9c6c2, 0.12);
-  g.cylinder(at((rnd(v, 64) - 0.5) * 0.8, (rnd(v, 65) - 0.5) * 0.8, rnd(v, 66) * 3), 0.42, h * 0.5, 0x6b696e, 5, 0x918e90, 0.08);
+  g.cylinder(at((rnd(v, 61) - 0.5) * 0.3 * spread, (rnd(v, 62) - 0.5) * 0.3 * spread, rnd(v, 63) * 3), edge ? 0.5 : 0.72, h, pick([0x7d7b7f, 0x88868a, 0x737176], v), 6, 0xc9c6c2, 0.12);
+  g.cylinder(at((rnd(v, 64) - 0.5) * (edge ? 0.4 : 0.8), (rnd(v, 65) - 0.5) * (edge ? 0.4 : 0.8), rnd(v, 66) * 3), edge ? 0.3 : 0.42, h * 0.5, 0x6b696e, 5, 0x918e90, 0.08);
 }
 
 /** Мелкий кратер: пологий вал и тёмное дно. */

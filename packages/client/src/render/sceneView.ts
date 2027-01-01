@@ -35,7 +35,9 @@ import { fxFlags, HIGH_QUALITY, type QualityProfile } from '../platform/device';
 import { checkStreets as checkStreetGraph } from './streets/graph';
 import { laneReport } from '../dev/laneCheck';
 
-const CHUNK = 16;
+const CHUNK = 8;
+/** Сколько миллисекунд кадра можно отдать перестройке города: остальные куски ждут следующего кадра. */
+const REBUILD_MS = 6;
 // Свет: прохладное небо подсвечивает тени, тёплое солнце - освещённые стены. Небо слабее солнца,
 // чтобы тень читалась, и голубее - чтобы теневые стороны были холодными, но с цветом материала
 const HEMI = 1.6, SUN = 3.9, SUN_COLOR = 0xffd9a8;
@@ -70,6 +72,8 @@ export class SceneView {
   // Огни каждого участка: собираются при сборке геометрии, ночью становятся слоем света
   private chunkLights: LightAnchor[][] = [];
   private dirty = new Set<number>();
+  /** Мир только что открыт: строим весь город одним кадром. */
+  private fresh = true;
   private perRow: number;
   private preview: THREE.InstancedMesh;
   private overlayMesh: THREE.InstancedMesh;
@@ -287,6 +291,7 @@ export class SceneView {
     this.damage.reset();
     this.recovery.reset();
     this.chunks.forEach((_, i) => this.dirty.add(i));
+    this.fresh = true;
     this.overlayRevision = -1;
   }
 
@@ -305,6 +310,13 @@ export class SceneView {
   /** Отладочный отчёт о машинах (только dev). */
   trafficReport(): string[] {
     return this.traffic.report();
+  }
+
+  /** Чанки всех клеток не дальше r от данной: рисунок клетки зависит от соседей. */
+  private markAround(idx: number, r: number) {
+    const size = this.world.size, x = idx % size, y = Math.floor(idx / size);
+    const c = (v: number) => Math.floor(THREE.MathUtils.clamp(v, 0, size - 1) / CHUNK);
+    for (let cy = c(y - r); cy <= c(y + r); cy++) for (let cx = c(x - r); cx <= c(x + r); cx++) this.dirty.add(cy * this.perRow + cx);
   }
 
   private drainChanges() {
@@ -428,7 +440,7 @@ export class SceneView {
     this.fog.far = 900 - night * 690;
     // План улиц: входы, зебры и маршруты общие для машин, пешеходов и отрисовки дорог
     const mapUpdate = this.map.update(this.world);
-    if (mapUpdate.crossings) this.chunks.forEach((_, i) => this.dirty.add(i));
+    for (const idx of mapUpdate.redraw) this.markAround(idx, 2);
     this.map.advanceSignals(dt * speed);
     this.signs.update(this.map);
     this.signs.group.visible = !mission;
@@ -464,16 +476,25 @@ export class SceneView {
       this.fire.intensity = 0;
     }
     this.drainChanges();
-    for (const i of this.dirty) {
+    // Новый мир строится целиком сразу, дальше - понемногу: сначала то, на что смотрит камера
+    const queue = [...this.dirty];
+    if (!this.fresh && queue.length > 1) {
+      const far = (i: number) => ((i % this.perRow) * CHUNK + CHUNK / 2 - this.focus.x) ** 2 + (Math.floor(i / this.perRow) * CHUNK + CHUNK / 2 - this.focus.z) ** 2;
+      queue.sort((a, b) => far(a) - far(b));
+    }
+    const started = performance.now();
+    for (const i of queue) {
       const mesh = this.chunks[i];
       const built = buildChunkGeometry(this.world, (i % this.perRow) * CHUNK, Math.floor(i / this.perRow) * CHUNK, CHUNK, this.map, this.sprites?.paints);
       mesh.geometry.dispose();
       mesh.geometry = built.geometry;
       this.chunkLights[i] = built.lights;
+      this.dirty.delete(i);
+      if (!this.fresh && performance.now() - started > REBUILD_MS) break;
     }
-    // Список огней пересобирается только когда участки действительно перестроены
-    const rebuilt = this.dirty.size > 0;
-    this.dirty.clear();
+    this.fresh = false;
+    // Список огней пересобирается, когда перестроена вся очередь
+    const rebuilt = queue.length > 0 && !this.dirty.size;
     if (rebuilt) {
       this.sprites?.markDirty();
       this.nightLights.setAnchors(this.chunkLights);

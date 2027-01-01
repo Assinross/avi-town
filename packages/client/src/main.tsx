@@ -14,7 +14,7 @@ import {
 } from '@avi/sim';
 import { CameraRig } from './input/cameraRig';
 import { attachGestures } from './input/gestures';
-import { fxFlags, drawHz, QUALITY_BY_ID, qualityProfile, saveQuality, type QualityId } from './platform/device';
+import { fxFlags, drawHz, frameDue, QUALITY_BY_ID, qualityProfile, saveQuality, type QualityId } from './platform/device';
 import { FrameScaler } from './platform/frameScaler';
 import { loadModels } from './render/models';
 import { loadCharacters } from './render/characters';
@@ -616,7 +616,7 @@ function undo() {
 // Обычная дорога: строим по одной клетке во всех направлениях.
 function roadOk(cur: Cell, nth: number): boolean {
   const tile = tileAt(world, cur.x, cur.y);
-  if (!tile || tile.terrain === 'water') return false;
+  if (!tile || tile.terrain === 'water' || !ownLand(world, cur.x, cur.y)) return false;
   const free = ['none', 'tree', 'rubble'].includes(tile.object) ||
     (tile.object === 'zone' && tile.level === 0);
   return free && world.money >= nth * PRICES.road;
@@ -624,6 +624,13 @@ function roadOk(cur: Cell, nth: number): boolean {
 
 function roadKind(t: Tool): 'street' | null {
   return t === 'road' ? 'street' : null;
+}
+
+/** Можно ли разметить или снести клетку: для подсветки под инструментом. */
+function rectOk(t: Tool, c: Cell): boolean {
+  const tile = tileAt(world, c.x, c.y), zone = ZONE_TOOLS[t];
+  if (!tile || !world.explored[c.y * world.size + c.x] || !ownLand(world, c.x, c.y)) return false;
+  return zone ? canZone(tile, zone) && !irradiated(world, c.x, c.y) : tile.object !== 'none';
 }
 
 function updatePreview(cur: Cell | null) {
@@ -640,11 +647,7 @@ function updatePreview(cur: Cell | null) {
     return;
   }
   if (dragStart && isRectTool(t)) {
-    const zone = ZONE_TOOLS[t];
-    view.setPreview(rectCells(dragStart, cur).map((c) => {
-      const tile = tileAt(world, c.x, c.y)!;
-      return { ...c, ok: !!world.explored[c.y * world.size + c.x] && (zone ? canZone(tile, zone) && !irradiated(world, c.x, c.y) : tile.object !== 'none') };
-    }));
+    view.setPreview(rectCells(dragStart, cur).map((c) => ({ ...c, ok: rectOk(t, c) })));
     return;
   }
   if (roadStart) {
@@ -677,7 +680,7 @@ function updatePreview(cur: Cell | null) {
     view.setPreview([{ ...cur, ok: roadOk(cur, 1) }]);
     return;
   }
-  view.setPreview([{ ...cur, ok: true }]);
+  view.setPreview([{ ...cur, ok: !isRectTool(t) || rectOk(t, cur) }]);
 }
 
 /** Применение протяжки обычной улицы одним шагом отмены. */
@@ -1292,17 +1295,21 @@ const toHours = (ticks: number) => Math.max(0, Math.round((ticks * 24) / TICKS_P
 window.addEventListener('beforeunload', () => { if (debugHour === null) save(true); });
 
 let drawAcc = 0;
+/** Когда игрок последний раз трогал мышь, экран или клавиши: под рукой кадр идёт плавно. */
+let lastInput = performance.now();
+for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown']) window.addEventListener(type, () => { lastInput = performance.now(); }, { passive: true, capture: true });
 
 function frame(now: number) {
   // Ограничение кадров: рисуем и считаем не чаще, чем допускает темп (drawHz).
   // Пропущенные кадры ничего не делают - GPU и процессор отдыхают, а накопившееся
   // время не теряется: паузу игры оно ожидает в аккумуляторах ниже.
   requestAnimationFrame(frame);
-  const rawDt = Math.min((now - prev) / 1000, 0.1);
+  const sinceLast = (now - prev) / 1000, rawDt = Math.min(sinceLast, 0.1);
   prev = now;
   drawAcc += rawDt;
-  const interval = 1 / drawHz(world.speed, !!world.mission);
-  if (drawAcc < interval) return;
+  // Зажатая клавиша камеры - тоже ввод
+  if (keys.size) lastInput = now;
+  if (!frameDue(drawAcc, drawHz(world.speed, !!world.mission, (now - lastInput) / 1000, quality.targetFps))) return;
   const dt = Math.min(drawAcc, 0.1);
   drawAcc = 0;
   const frameStart = performance.now();
@@ -1446,7 +1453,7 @@ function frame(now: number) {
   // Плашка замеров (?fps): рисуются только отрисованные кадры - пропущенные в статистику не идут.
   // Разрешение меняется только при смене ступени: resize() пересоздаёт буферы кадра
   const work = (performance.now() - frameStart) / 1000;
-  if (fixedScale === null && scaler.update(rawDt, work)) resize();
+  if (fixedScale === null && scaler.update(sinceLast, work)) resize();
   if (showStats) recordFrame(dt, work, fixedScale ?? scaler.scale, view.renderer.getPixelRatio());
 }
 if (world.mission) enterMission(); // бой продолжается после перезагрузки страницы

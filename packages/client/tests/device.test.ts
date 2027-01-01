@@ -26,16 +26,18 @@ describe('выбор графики', () => {
 });
 
 describe('темп кадров', () => {
-  it('на паузе - 10 кадров в секунду', () => {
-    expect(drawHz(0, false)).toBe(10);
+  it('пока игрок двигает камеру - полная плавность даже на паузе', () => {
+    expect(drawHz(0, false, 0, 60)).toBe(60);
+    expect(drawHz(1, false, 0, 60)).toBe(60);
   });
 
-  it('в игре - 30 кадров в секунду', () => {
-    expect(drawHz(1, false)).toBe(30);
-    expect(drawHz(3, false)).toBe(30);
+  it('без ввода - 30 кадров в секунду, забытая пауза - 10', () => {
+    expect(drawHz(0, false, 5, 60)).toBe(30);
+    expect(drawHz(3, false, 60, 60)).toBe(30);
+    expect(drawHz(0, false, 60, 60)).toBe(10);
   });
 
   it('в бою разведка идёт в реальном времени даже на паузе города', () => {
-    expect(drawHz(0, true)).toBe(30);
+    expect(drawHz(0, true, 60, 60)).toBe(30);
   });
 });
