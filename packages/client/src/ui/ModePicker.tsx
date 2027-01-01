@@ -14,7 +14,7 @@ export interface ModeChoice {
 
 export function pickMode(hasSave: (mode: GameMode) => boolean, starting: boolean): Promise<ModeChoice | null> {
   const dialog = document.createElement('dialog');
-  dialog.className = 'mode-picker';
+  dialog.className = starting ? 'mode-picker' : 'mode-picker over';
   dialog.setAttribute('aria-labelledby', 'mode-title');
   document.body.append(dialog);
   return new Promise((resolve) => {
@@ -54,8 +54,10 @@ export function pickMode(hasSave: (mode: GameMode) => boolean, starting: boolean
               <p>{hasSave(selected.mode)
                 ? 'Текущий город этого режима будет сохранён в резервной копии. Новый город начнётся с первого дня.'
                 : 'Будет создан новый город с первого дня.'}</p>
-              <button class="mode-back" onClick={back}>Назад</button>{' '}
-              <button onClick={() => finish({ mode: selected.mode, newGame: true })}>Начать новый город</button>
+              <div class="mode-confirm">
+                <button class="mode-back" onClick={back}>Назад</button>
+                <button class="main" onClick={() => finish({ mode: selected.mode, newGame: true })}>Начать новый город</button>
+              </div>
             </>
           ) : (
             <>
@@ -70,7 +72,7 @@ export function pickMode(hasSave: (mode: GameMode) => boolean, starting: boolean
                       {starting && saved ? (
                         <div class="mode-option-actions">
                           <button onClick={() => finish({ mode, newGame: false })}>Продолжить город</button>
-                          <button onClick={() => confirmNew(option)}>Новый город</button>
+                          <button class="second" onClick={() => confirmNew(option)}>Новый город</button>
                         </div>
                       ) : (
                         <button onClick={() => {
@@ -82,7 +84,7 @@ export function pickMode(hasSave: (mode: GameMode) => boolean, starting: boolean
                   );
                 })}
               </div>
-              {!starting && <button onClick={() => finish(null)}>Отмена</button>}
+              {!starting && <button class="mode-cancel" onClick={() => finish(null)}>Отмена</button>}
             </>
           )}
         </>,

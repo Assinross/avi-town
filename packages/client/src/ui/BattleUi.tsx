@@ -16,12 +16,12 @@ export function BattleHud({ colony, setSpeed }: { colony: (cmd: ColonyCommand) =
   const top = Math.max(b.power, b.defense + 1);
   if (b.phase === 'ready') {
     return (
-      <div class="offer-wrap battle-ready">
+      <div class="offer-wrap battle-ready night">
         <div class="panel offer">
           <h2>🌙 Ночной удар по {b.code}</h2>
           <p>Сила удара <b>{b.power}</b>, твоя защита <b>{b.defense}</b>. {holds ? 'Защита выдержит и без тебя.' : 'Без твоей помощи защита не выдержит.'}</p>
           {coachOn() ? <p>Выбери: вести бой самому - подскажу каждый шаг по ходу, или оставить всё как есть и сразу узнать итог.</p> : <ul>
-            <li>Нажми на жёлтый квартал, чтобы погасить его: ток побежит по дорогам к куполу и поднимет защиту.</li>
+            <li>Нажми на жёлтый квартал, чтобы погасить его: синяя линия дойдёт по дороге до купола и поднимет защиту.</li>
             <li>Пришельцы бьют по самому яркому кварталу. Мигает красным - успей погасить, и они промахнутся.</li>
             <li>Не гаси всё сразу: тогда они ударят по куполу. Оставь приманку.</li>
             <li>Темнота стоит денег и довольства. Хватило защиты - включай свет.</li>
@@ -35,7 +35,7 @@ export function BattleHud({ colony, setSpeed }: { colony: (cmd: ColonyCommand) =
     );
   }
   return (
-    <div class={`panel battle-hud ${holds ? 'ok' : 'bad'}`}>
+    <div class={`panel battle-hud night ${holds ? 'ok' : 'bad'}`}>
       <div class="battle-line"><b>🌙 {b.code}</b><span>Удар через <b>{b.left} с</b></span></div>
       <div class="battle-bar" title="Отметка - сила удара">
         <span style={{ width: `${Math.min(100, (b.exact / top) * 100)}%` }} />

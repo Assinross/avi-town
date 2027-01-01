@@ -2,9 +2,10 @@
 // выходят к цели заранее, гарнизоны видны на границе. Читает colony, правил здесь нет.
 import * as THREE from 'three';
 import {
-  alienShare, daysToFlight, garrison, landAt, landInfo, marchState, reachable, sectorCenter, squadName, TICKS_PER_DAY, type World,
+  alienShare, daysToFlight, garrison, landAt, landInfo, marchLength, marchState, reachable, sectorCenter, sectorCode, squadName, TICKS_PER_DAY, type World,
 } from '@avi/sim';
 import { createCharacter, type CharacterHandle } from './characters';
+import { Arrows, createLabel, drawLabel, scaleLabel, type Point } from './mapMarks';
 import { apcGeometry } from './wastelandView';
 
 const SOLDIER = 0.95, APC = 2.3;
@@ -12,11 +13,9 @@ const SOLDIER = 0.95, APC = 2.3;
 const FIRE_RANGE = 2.4;
 /** Насколько пришельцы заходят на чужой участок до удара, клетки. */
 const ENTER = 3;
-const MAX_DOTS = 400, MAX_SHOTS = 10;
+const MAX_SHOTS = 10;
 /** Места бойцов за броневиком: вбок и назад. */
 const FORMATION = [[-0.42, -0.1], [0.42, -0.1], [-0.25, -0.62], [0.25, -0.62], [0, -0.95], [-0.5, -0.95]];
-
-type Point = { x: number; z: number };
 
 /** Путь по клеткам через данные участки: дорогой охотнее, сквозь дома - только если иначе никак. */
 function walkPath(w: World, route: number[], from: Point, to: Point): Point[] {
@@ -67,48 +66,23 @@ function standAt(w: World, sector: number, slot: number): Point {
   return taken[taken.length - 1] ?? { x: c.x + 0.5, z: c.y + 0.5 };
 }
 
-function drawLabel(sprite: THREE.Sprite, text: string, color: string) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 288;
-  canvas.height = 72;
-  const ctx = canvas.getContext('2d')!;
-  ctx.font = '700 40px system-ui, sans-serif';
-  const width = Math.min(280, ctx.measureText(text).width + 32);
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.roundRect((288 - width) / 2, 6, width, 60, 16);
-  ctx.fill();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(text, 144, 38);
-  sprite.material.map?.dispose();
-  sprite.material.map = new THREE.CanvasTexture(canvas);
-  sprite.material.map.colorSpace = THREE.SRGBColorSpace;
-  sprite.material.needsUpdate = true;
-}
-
 /** Группа фигур, которая ходит вместе. */
 class Unit {
   readonly group = new THREE.Group();
-  readonly label = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true }));
+  readonly label = createLabel();
   private bodies: { char: CharacterHandle | null; obj: THREE.Object3D }[] = [];
   private placed = false;
   private anim = '';
-  private text = '';
   private yaw = 0;
   private nextShot = 0;
   path: { key: string; points: Point[] } | null = null;
-  /** Доля пути, которая уже пройдена: точки рисуем только впереди. */
+  /** Доля пути, которая уже пройдена: линию рисуем только впереди. */
   passed = 0;
   spot: Point = { x: 0, z: 0 };
   spotKey = '';
 
   constructor(readonly alien: boolean, apc: THREE.Mesh | null) {
     if (apc) this.group.add(apc);
-    this.label.scale.set(2.5, 0.63, 1);
-    this.label.renderOrder = 5;
-    this.label.userData.noOutline = true;
     this.group.add(this.label);
   }
 
@@ -132,11 +106,7 @@ class Unit {
     }
   }
 
-  say(text: string, color: string) {
-    if (this.text === text + color) return;
-    this.text = text + color;
-    drawLabel(this.label, text, color);
-  }
+  say(text: string, color: string) { drawLabel(this.label, text, color); }
 
   /** Плавно догнать точку; face - куда смотреть стоя. */
   move(to: Point, dt: number, running: boolean, face: Point | null) {
@@ -173,22 +143,17 @@ export class SquadView {
   private units = new Map<string, Unit>();
   private apcGeo: THREE.BufferGeometry | null = null;
   private apcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  private dots: THREE.InstancedMesh;
+  private arrows = new Arrows(0.1);
   private ring: THREE.Mesh;
   private shots: { mesh: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>; life: number }[] = [];
-  private tmp = new THREE.Object3D();
-  private color = new THREE.Color();
   private time = 0;
 
   constructor() {
-    this.dots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.16, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }), MAX_DOTS);
     this.ring = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.25, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd66b, transparent: true, opacity: 0.95, depthWrite: false }));
     this.ring.visible = false;
-    for (const m of [this.dots, this.ring]) {
-      m.frustumCulled = false;
-      m.userData.noOutline = true;
-      this.group.add(m);
-    }
+    this.ring.frustumCulled = false;
+    this.ring.userData.noOutline = true;
+    this.group.add(this.ring, this.arrows.mesh);
     for (let i = 0; i < MAX_SHOTS; i++) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial());
       mesh.userData.noOutline = true;
@@ -260,16 +225,9 @@ export class SquadView {
     const running = w.speed > 0 && !w.over && !c.offer;
     if (running) this.time += dt;
     const live = new Set<string>();
-    let dots = 0;
-    const trail = (u: Unit, color: number) => {
-      const pts = u.path?.points ?? [];
-      for (let i = Math.ceil(u.passed) + 1; i < pts.length && dots < MAX_DOTS; i++) {
-        this.tmp.position.set(pts[i].x, 0.09, pts[i].z);
-        this.tmp.updateMatrix();
-        this.dots.setMatrixAt(dots, this.tmp.matrix);
-        this.dots.setColorAt(dots++, this.color.setHex(color));
-      }
-    };
+    this.arrows.begin();
+    // В ночном бою на дорогах видны только линии тока: путь удара там уже не важен
+    const trail = (u: Unit, color: number) => !c.battle && this.arrows.add(u.path?.points ?? [], u.passed + 1.2, Infinity, color);
 
     // Гарнизоны на границе: видно, кого придётся выбивать
     const posts = new Map<number, Unit>();
@@ -280,7 +238,7 @@ export class SquadView {
       posts.set(i, u);
       const power = garrison(w, i);
       u.size(Math.min(5, Math.ceil(power / 2)));
-      u.say(`⚔ ${power}`, 'rgba(70,104,20,0.9)');
+      u.say(`Гарнизон ${power}`, 'rgba(70,104,20,0.9)');
       if (u.spotKey !== `${i}`) { u.spotKey = `${i}`; u.spot = standAt(w, i, 0); }
       u.move(u.spot, dt, running, null);
     });
@@ -292,7 +250,8 @@ export class SquadView {
       live.add(key);
       const strike = p.kind === 'strike';
       u.size(strike ? Math.min(6, Math.max(2, Math.ceil(p.power / 1.5))) : 2);
-      u.say(strike ? `👾 ${p.power}` : '👾', strike ? 'rgba(190,45,40,0.92)' : 'rgba(70,104,20,0.9)');
+      const code = sectorCode(w, p.target), when = `${daysToFlight(w)} дн.`;
+      u.say(strike ? `Удар по ${code} · сила ${p.power} · ${when}` : `Займут ${code} · ${when}`, strike ? 'rgba(190,45,40,0.92)' : 'rgba(70,104,20,0.9)');
       const left = c.battle ? 0 : daysToFlight(w) * TICKS_PER_DAY - (w.tick % TICKS_PER_DAY);
       const from = sectorCenter(w, p.route[0]);
       const at = this.along(u, w, `${c.flight}:${p.route}`, p.route, { x: from.x + 0.5, z: from.y + 0.5 }, alienShare(p, left), (pts) => {
@@ -302,7 +261,7 @@ export class SquadView {
       });
       const t = sectorCenter(w, p.target);
       u.move(at, dt, running, { x: t.x, z: t.y });
-      trail(u, strike ? 0xff5a4d : 0x9be23c);
+      trail(u, strike ? 0xe03c2a : 0x5f9a14);
       if (c.battle?.phase === 'fight') raid = u;
     }
 
@@ -312,7 +271,9 @@ export class SquadView {
       const key = `s${s.id}`, u = this.unit(key, false);
       live.add(key);
       u.size(Math.min(4, s.power));
-      u.say(`${squadName(s.id)} ${s.power}`, selected === s.id ? 'rgba(190,130,20,0.95)' : 'rgba(22,92,145,0.92)');
+      const to = s.march ? sectorCode(w, s.march.route[s.march.route.length - 1]) : '';
+      const days = s.march ? Math.max(0.1, (marchLength(s.march) - s.march.t) / TICKS_PER_DAY).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) : '';
+      u.say(`${squadName(s.id)} · сила ${s.power}${s.march ? ` · ${s.march.assault ? 'штурм' : 'идёт в'} ${to} · ${days} дн.` : ''}`, selected === s.id ? 'rgba(190,130,20,0.95)' : 'rgba(22,92,145,0.92)');
       if (s.march) {
         const { share, fight } = marchState(s.march), route = s.march.route, target = route[route.length - 1];
         const slot = c.squads.filter((x) => x.march && x.id < s.id).length;
@@ -320,7 +281,7 @@ export class SquadView {
           (pts) => pts.length - 1 - (s.march!.assault ? FIRE_RANGE + slot : 0));
         const post = posts.get(target)?.group.position;
         u.move(at, dt, running, fight && post ? post : null);
-        trail(u, s.march.assault ? 0xffd66b : 0x4fc3ff);
+        trail(u, s.march.assault ? 0xf08a1c : 0x2f6bff);
         u.spotKey = 'march';
         if (fight && post && running) {
           const a = u.fire(this.time), b = posts.get(target)!.fire(this.time);
@@ -350,13 +311,12 @@ export class SquadView {
     for (const u of this.units.values()) {
       // Вблизи подпись не растёт вместе с домами
       const near = Math.min(1, camera.position.distanceTo(u.group.position) / 34);
-      u.label.scale.set(2.5 * near, 0.63 * near, 1);
+      scaleLabel(u.label, near);
+      u.label.visible = !c.battle;
       u.label.position.y = 1 + 0.5 * near;
     }
     for (const s of this.shots) if (s.life > 0 && (s.life -= dt) <= 0) s.mesh.visible = false;
-    this.dots.count = dots;
-    this.dots.instanceMatrix.needsUpdate = true;
-    if (this.dots.instanceColor) this.dots.instanceColor.needsUpdate = true;
+    this.arrows.end();
     for (const [key, u] of this.units) if (!live.has(key)) { this.group.remove(u.group); u.dispose(); this.units.delete(key); }
   }
 }

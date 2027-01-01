@@ -27,6 +27,7 @@ import { pickMode } from './ui/ModePicker';
 import { mountDevStats, recordFrame } from './ui/DevStats';
 import { SITE_ICON, SITE_NAME } from './render/wastelandView';
 import { colonyView } from './ui/colonyView';
+import { installIcons } from './ui/icons';
 import { sendSquad } from './ui/ColonyUi';
 import { coachSpot } from './ui/Coach';
 import { journalEvent } from './ui/journal';
@@ -345,6 +346,7 @@ function odds(target: 'crash' | 'band') {
   return res;
 }
 
+installIcons();
 render(
   <Hud actions={{
     transit: (cmd) => run(cmd),

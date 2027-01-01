@@ -2,6 +2,7 @@
 import { signal } from '@preact/signals';
 import { CARD_BY_ID, COLONY } from '@avi/data';
 import { landAt } from '@avi/sim';
+import { iconInner } from './icons';
 import { advice, type AdviceGo } from './advice';
 import type { ColonyCommand } from '@avi/sim';
 import { card as tileCard, drawer, flash, flightLeft, hud, selectedSquad, tool } from './store';
@@ -111,14 +112,19 @@ function SectorInfo({ s, v, actions }: { s: SectorView; v: ColonyView; actions: 
         {s.idle.map((x) => <span class="warn">{x}</span>)}
         <span>Прочность {'■'.repeat(s.hp)}{'□'.repeat(Math.max(0, s.maxHp - s.hp))}</span>
       </>}
-      {s.owner === 'human' && helpers.map((x) => (
-        <button onClick={() => { if (actions.colony({ type: 'moveSquad', squad: x.id, sector: s.index })) selectedSquad.value = null; }}>🪖 Привести {x.name} из {x.code} · +{x.power}, {days(x.reach[s.index])}</button>
-      ))}
       {s.owner === 'alien' && !squadWhy && <span class="muted">Пойдут: {s.force.names.join(', ')}. Сила {s.force.power} против {s.garrison}, потеряют {COLONY.assault.squadLoss}</span>}
       {s.owner !== 'human' && def.cards.length > 0 && <span class="muted">Добавит в колоду: {def.cards.map((id) => CARD_NAMES[id]).join(', ')}</span>}
-      {s.owner === 'none' && <button disabled={!!(why ?? poor)} onClick={() => actions.colony({ type: 'claimSector', sector: s.index })}>🚩 Занять · {fmt(price)} ¢</button>}
-      {s.owner === 'alien' && <button disabled={!!(why ?? squadWhy ?? poor)} onClick={() => actions.colony({ type: 'assaultSector', sector: s.index })}>⚔ Штурм · {fmt(price)} ¢</button>}
-      {s.owner !== 'human' && (why ?? (s.owner === 'alien' ? squadWhy : null) ?? poor) && <span class="warn">{why ?? (s.owner === 'alien' ? squadWhy : null) ?? poor}</span>}
+      {/* Действие прилипает к низу панели: его видно на любом экране */}
+      {s.owner !== 'human' && <div class="act">
+        {s.owner === 'none' && <button class="main" disabled={!!(why ?? poor)} onClick={() => actions.colony({ type: 'claimSector', sector: s.index })}>🚩 Занять · {fmt(price)} ¢</button>}
+        {s.owner === 'alien' && <button class="main" disabled={!!(why ?? squadWhy ?? poor)} onClick={() => actions.colony({ type: 'assaultSector', sector: s.index })}>⚔ Штурм · {fmt(price)} ¢</button>}
+        {s.owner !== 'human' && (why ?? (s.owner === 'alien' ? squadWhy : null) ?? poor) && <span class="warn">{why ?? (s.owner === 'alien' ? squadWhy : null) ?? poor}</span>}
+      </div>}
+      {s.owner === 'human' && helpers.length > 0 && <div class="act">
+        {helpers.map((x) => (
+          <button onClick={() => { if (actions.colony({ type: 'moveSquad', squad: x.id, sector: s.index })) selectedSquad.value = null; }}>🪖 Привести {x.name} из {x.code} · +{x.power}, {days(x.reach[s.index])}</button>
+        ))}
+      </div>}
     </div>
   );
 }
@@ -194,7 +200,6 @@ function LandMap({ v, actions }: { v: ColonyView; actions: ColonyActions }) {
   return (
     <svg class="landmap" viewBox={`0 0 ${v.size} ${v.size}`}>
       {order.map((s) => {
-        const at = v.centers[s.index], x = (at % v.size) + 0.5, y = Math.floor(at / v.size) + 0.5;
         const def = COLONY.sectors[s.kind];
         return (
           <g key={s.index} role="button" tabIndex={0} aria-label={`${s.code}: ${def.name}`}
@@ -202,12 +207,24 @@ function LandMap({ v, actions }: { v: ColonyView; actions: ColonyActions }) {
             onClick={() => pick(s.index)} onKeyDown={(e) => { if (e.key === 'Enter') pick(s.index); }}>
             <title>{`${s.code}: ${def.name}. ${def.bonus}`}</title>
             <path d={paths[s.index]} />
-            <text x={x} y={y}>{def.icon}{def.worth ? '★' : ''}</text>
-            <text class="num" x={x} y={y + 4.6}>{s.owner === 'human' ? `🛡${s.defense}${v.squads.some((x) => x.sector === s.index && !x.to) ? '🪖' : ''}` : s.owner === 'alien' ? `⚔${s.garrison}` : s.code}</text>
           </g>
         );
       })}
       <path class="borders" d={borders} />
+      {/* Подписи поверх всех участков, иначе соседний участок срезает край */}
+      {v.sectors.map((s) => {
+        const at = v.centers[s.index], x = Math.min(v.size - 7.5, Math.max(7.5, (at % v.size) + 0.5)), y = Math.floor(at / v.size) + 0.5;
+        const def = COLONY.sectors[s.kind];
+        const signs = [def.icon, ...(def.worth ? ['★'] : []), ...(v.squads.some((q) => q.sector === s.index && !q.to) ? ['🪖'] : [])];
+        return (
+          <g key={s.index} class={`mark ${s.owner} ${v.orders && s.owner === 'none' && s.reachable ? 'can' : ''}`}>
+            {signs.map((sign, i) => (
+              <g key={sign} class="sign" transform={`translate(${x - signs.length * 2.6 + i * 5.2} ${y - 5}) scale(0.21)`} dangerouslySetInnerHTML={{ __html: iconInner(sign) }} />
+            ))}
+            <text class="num" x={x} y={y + 4.6}>{s.owner === 'human' ? `${s.code} · ${s.defense}` : s.owner === 'alien' ? `${s.code} · ${s.garrison}` : s.code}</text>
+          </g>
+        );
+      })}
       {v.plan && v.plan.route.length > 1 && <polyline class={`way ${v.plan.kind}`} points={v.plan.route.map(mid).join(' ')} />}
       {v.squads.map((s) => s.to && <polyline key={s.id} class="way ours" points={`${mid(s.sector)} ${mid(s.to.sector)}`} />)}
     </svg>
@@ -229,7 +246,7 @@ export function ColonyPanel({ actions }: { actions: ColonyActions }) {
       </div>
       <FlightBar v={v} />
       <PlanLine v={v} actions={actions} />
-      <Advice v={v} actions={actions} />
+      {!sel && <Advice v={v} actions={actions} />}
       {!folded.value && <>
       <LandMap v={v} actions={actions} />
       <Squads v={v} />
@@ -257,7 +274,7 @@ export function ColonyHand({ actions }: { actions: ColonyActions }) {
     <div class="colony-hand">
       {v.offer && offerHidden.value && <button class="offer-back" onClick={() => (offerHidden.value = false)}>📦 Груз ждёт выбора - вернуться</button>}
       {open && (
-        <div class="panel copen">
+        <div class={`panel copen ${open.kind}`}>
           <CardFace c={open} />
           <div class="row">
             <button class="active" disabled={!open.affordable || !!v.offer} onClick={() => play(open)}>{open.kind === 'building' ? 'Поставить на карту' : 'Разыграть'}</button>

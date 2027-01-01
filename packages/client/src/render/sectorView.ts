@@ -12,7 +12,7 @@ function label(text: string): THREE.CanvasTexture {
   canvas.width = 448;
   canvas.height = 64;
   const ctx = canvas.getContext('2d')!;
-  ctx.font = '700 40px system-ui, sans-serif';
+  ctx.font = '600 40px Rubik, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 8;
   ctx.strokeStyle = 'rgba(10,22,38,0.75)';

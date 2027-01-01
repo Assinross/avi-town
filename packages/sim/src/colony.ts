@@ -91,7 +91,7 @@ export function sectorCenter(w: World, i: number): { x: number; y: number } {
   return { x: at % w.size, y: Math.floor(at / w.size) };
 }
 /** Короткое имя участка: буква столбца и номер ряда. */
-export const sectorCode = (w: World, i: number) => 'АБВГ'[i % sectorsPerRow(w)] + (Math.floor(i / sectorsPerRow(w)) + 1);
+export const sectorCode = (w: World, i: number) => 'ABCD'[i % sectorsPerRow(w)] + (Math.floor(i / sectorsPerRow(w)) + 1);
 
 /** Соседи через проход: горы землю разделяют. */
 export const sectorNeighbors = (w: World, i: number): number[] => landInfo(w.colony!.land, w.size).neighbors[i];

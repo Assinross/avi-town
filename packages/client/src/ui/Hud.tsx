@@ -384,7 +384,7 @@ function Toolbar({ actions }: { actions: HudActions }) {
           : <span>{current.icon} <b>{current.label}</b>{current.price ? ` · ${current.price}` : ''} - {current.hint}</span>}
         {tool.value !== 'inspect' && <button class="close" onClick={() => (tool.value = 'inspect')} title="Убрать инструмент (Esc)">×</button>}
       </div>
-      <div class="panel bottom">
+      <div class={`panel bottom ${h.colony ? 'one-row' : ''}`}>
         <div class="bottom-row">
           {groups.map((g) => (
             <button class={`cat ${(active.id === g.id && !placing) || drawer.value === g.id ? 'active' : ''}`} onClick={() => choose(g)} title={h.civic && g.id === 'services' ? 'Школа и лазарет повышают довольство в ближайших кварталах' : g.tip ?? g.tools[0].hint}>

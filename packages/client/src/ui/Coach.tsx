@@ -95,7 +95,7 @@ export function Coach({ setSpeed, openMap }: { setSpeed: (n: number) => void; op
   if (!lesson || !ctx || over) return null;
   const t = lesson.text(ctx);
   return (
-    <div class="coach-layer">
+    <div class={`coach-layer ${v!.battle ? 'night' : ''}`}>
       <div ref={ring} class={`coach-ring ${lesson.spot ? 'spot' : ''}`} />
       <div ref={box} class="panel coach" role="dialog" aria-label={t.title}>
         <b>🎓 {t.title}</b>
