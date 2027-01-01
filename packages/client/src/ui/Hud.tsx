@@ -113,7 +113,7 @@ const GROUPS: Group[] = [
   {
     id: 'zones', label: 'Зоны', icon: '🏘', tip: 'Разметь землю под жильё, торговлю, промзону или фермы - дома построятся сами', tools: [
       { id: 'zoneR', label: 'Жильё', icon: '🏠', price: `${PRICES.zone} ¢/кл`, info: 'Люди и налоги. Нужны ток, вода, еда', hint: 'Тяни прямоугольник. Дом встаёт у дороги, его участок растёт вглубь квартала' },
-      { id: 'zoneC', label: 'Торговля', icon: '🏪', price: `${PRICES.zone} ¢/кл`, info: 'Работа и налоги. Место - у дороги возле домов', hint: 'Рабочие места и налоги, нужны жители. Магазины у дороги, рядом парковки' },
+      { id: 'zoneC', label: 'Торговля', icon: '🏪', price: `${PRICES.zone} ¢/кл`, info: 'Работа и налоги. Ставь возле домов', hint: 'Рабочие места и налоги, нужны жители. Магазины у дороги, рядом парковки' },
       { id: 'zoneI', label: 'Промзона', icon: '🏗', price: `${PRICES.zone} ¢/кл`, info: 'Много работы, на камнях - металл. Грязнит жильё рядом', hint: 'На камнях и заражённой земле добывает металл; загрязняет жильё' },
       { id: 'zoneA', label: 'Фермы', icon: '🌾', price: `${PRICES.zone} ¢/кл`, info: 'Еда для жителей', hint: 'Еда. Лучше всего на плодородной земле' },
     ],
@@ -404,7 +404,7 @@ function Toolbar({ actions }: { actions: HudActions }) {
           : tool.value === 'expedition'
           ? <span>🎒 <b>Экспедиция</b> - выбери точку на карте: бойцы пойдут туда от бункера и откроют полосу тумана. Цена растёт с расстоянием</span>
           : placing
-          ? <span>{placing.icon} <b>{placing.name}</b> - щёлкни клетку на своей земле у дороги. Ток приходит по дороге от реактора</span>
+          ? <span>{placing.icon} <b>{placing.name}</b> - щёлкни клетку на своей земле. Улица с током проложится сама</span>
           : <span>{current.icon} <b>{current.label}</b>{current.price ? ` · ${current.price}` : ''} - {(h.colony && MOON_HINT[current.id]) || current.hint}</span>}
         {tool.value !== 'inspect' && <button class="close" onClick={() => (tool.value = 'inspect')} title="Убрать инструмент (Esc)">×</button>}
       </div>

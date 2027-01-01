@@ -1,5 +1,5 @@
 import { transitOpen } from './ui/store';
-import { depotReady, buildDaysOf, planZone } from '@avi/sim';
+import { depotReady, buildDaysOf, cardCost, planLink, planZone } from '@avi/sim';
 import { effect } from '@preact/signals';
 import { render } from 'preact';
 import * as THREE from 'three';
@@ -47,6 +47,7 @@ const REASONS: Record<ReasonCode, string> = {
   transit_growth: 'Для расширения транспортной сети нужно больше жителей',
   blocked: 'Место занято - сначала снос',
   no_road: 'Нужна дорога рядом',
+  no_way_road: 'Сюда не проложить улицу: мешают горы, вода или дома',
   nothing: 'Здесь нечего делать',
   water: 'Нельзя строить на воде',
   no_resources: 'Не хватает ресурсов',
@@ -680,12 +681,14 @@ function updatePreview(cur: Cell | null) {
   }
   const def = buildDef(t);
   if (def) {
-    const ok = checkBuilding(world, def, cur.x, cur.y, cardUid(t) !== null).ok;
+    const held = world.colony?.hand.find((x) => x.uid === cardUid(t));
+    const check = checkBuilding(world, def, cur.x, cur.y, held ? cardCost(held).money : false), ok = check.ok;
     const b = BUILDING_BY_ID[def];
     const size = b?.size ?? 1;
     const cells: (Cell & { ok: boolean; area?: boolean })[] = [];
     // Радиус действия (ПВО - круг, школа и лазарет - квадрат) - жёлтым вокруг места постройки
-    const range = b?.aa?.range ?? b?.service?.radius ?? 0;
+    // На Луне батарея защищает участок целиком, круг там ни о чём не говорит
+    const range = world.colony ? 0 : b?.aa?.range ?? b?.service?.radius ?? 0;
     const c = (size - 1) / 2;
     for (let dy = -range; dy <= range + size - 1; dy++) {
       for (let dx = -range; dx <= range + size - 1; dx++) {
@@ -695,6 +698,15 @@ function updatePreview(cur: Cell | null) {
       }
     }
     for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) cells.push({ x: cur.x + dx, y: cur.y + dy, ok });
+    if (check.ok && check.roads) {
+      for (const i of planLink(world, cur.x, cur.y, size) ?? []) cells.push({ x: i % world.size, y: Math.floor(i / world.size), ok: true, area: true });
+    }
+    if (world.colony) {
+      const guard = COLONY.defense[def], sector = sectorAt(world, cur.x, cur.y);
+      hoverInfo.value = check.ok
+        ? `${held ? CARD_BY_ID[held.id].name : tr(b.nameKey)} на ${sectorCode(world, sector)}${guard ? `: защита участка +${guard}` : ''}${check.roads ? ` · улица ${check.roads} кл. за ${check.roads * PRICES.road} ¢` : ''}`
+        : REASONS[check.reason];
+    }
     view.setPreview(cells);
     return;
   }
@@ -1009,7 +1021,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
   const c = tileFromPointer(e);
   updatePreview(c);
-  if (tool.value === 'expedition' || (dragStart && tool.value in ZONE_TOOLS)) return;
+  if (tool.value === 'expedition' || (dragStart && tool.value in ZONE_TOOLS) || (c && world.colony && buildDef(tool.value))) return;
   if (c && !world.explored[c.y * world.size + c.x]) hoverInfo.value = 'Неизвестная земля';
   else if (c) {
     const tile = tileAt(world, c.x, c.y)!;

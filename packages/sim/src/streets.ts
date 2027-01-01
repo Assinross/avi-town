@@ -41,7 +41,7 @@ export function streetNet(w: World): Set<number> {
  * Самый дешёвый путь от сети до любой клетки goal (включая её). Готовая дорога даром,
  * поворот дорогой - иначе улица идёт лесенкой. null - пути нет.
  */
-export function streetPath(w: World, net: Set<number>, goal: Set<number>): number[] | null {
+export function streetPath(w: World, net: Set<number>, goal: Set<number>, avoid?: Set<number>): number[] | null {
   const cost = new Map<number, number>(), from = new Map<number, number>();
   const buckets: number[][] = [[...net].sort((a, b) => a - b).map((i) => i * 5 + 4)];
   const step = [1, -1, w.size, -w.size];
@@ -56,7 +56,7 @@ export function streetPath(w: World, net: Set<number>, goal: Set<number>): numbe
     }
     step.forEach((d, dir) => {
       const n = idx + d;
-      if (!around(w, idx).includes(n) || !streetFree(w, n)) return;
+      if (!around(w, idx).includes(n) || !streetFree(w, n) || avoid?.has(n)) return;
       const t = w.tiles[n];
       const price = k + (t.object === 'road' ? 0 : 2 + (t.object === 'zone' ? 6 : 0)) + (way === 4 || way === dir ? 0 : 5);
       const next = n * 5 + dir;
@@ -67,6 +67,22 @@ export function streetPath(w: World, net: Set<number>, goal: Set<number>): numbe
     });
   }
   return null;
+}
+
+/**
+ * Улица к новому зданию (угол x, y, сторона size): пусто - сеть базы уже рядом, null - не дотянуться.
+ * Дорога, оторванная от базы, не считается: тока по ней не будет.
+ */
+export function planLink(w: World, x: number, y: number, size: number): number[] | null {
+  const own = new Set<number>(), ring = new Set<number>(), net = streetNet(w);
+  for (let dy = -1; dy <= size; dy++) for (let dx = -1; dx <= size; dx++) {
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= w.size || ny >= w.size) continue;
+    (dx >= 0 && dy >= 0 && dx < size && dy < size ? own : ring).add(ny * w.size + nx);
+  }
+  for (const i of ring) if (net.has(i)) return [];
+  const path = streetPath(w, net, ring, own);
+  return path && path.filter((i) => w.tiles[i].object !== 'road');
 }
 
 export interface Block { x0: number; y0: number; x1: number; y1: number }
