@@ -61,7 +61,7 @@ export const builtLevel = (t: Tile) => (t.build > 0 ? t.level - 1 : t.level);
 /** Продвинуть мир на ticks тиков; возвращает число прошедших дней. */
 export function step(w: World, ticks: number): number {
   let days = 0;
-  if (w.colony?.offer) return 0; // груз не разобран - время ждёт решения
+  if (w.colony?.offer || w.colony?.event) return 0; // груз не разобран - время ждёт решения
   if (w.colony?.battle) { // ночной бой: часы города стоят
     for (let i = 0; i < ticks && w.colony.battle; i++) battleTick(w);
     return 0;
@@ -79,7 +79,7 @@ export function step(w: World, ticks: number): number {
     }
     if (w.colony) squadsTick(w);
     // Конец кампании или тактический бой останавливает дальнейшие тики кадра.
-    if (w.mission || w.over || w.colony?.offer || w.colony?.battle) return days;
+    if (w.mission || w.over || w.colony?.offer || w.colony?.event || w.colony?.battle) return days;
     if (w.tick % TICKS_PER_DAY === 0) {
       simulateDay(w);
       days++;

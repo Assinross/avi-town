@@ -16,6 +16,7 @@ import scenariosJson from './defs/scenarios.json';
 export const SCENARIOS = scenariosJson;
 import colonyJson from './defs/colony.json';
 import cardsJson from './defs/cards.json';
+import eventsJson from './defs/events.json';
 import militaryJson from './defs/military.json';
 export const MILITARY = militaryJson;
 import tacticsJson from './defs/tactics.json';
@@ -284,6 +285,25 @@ export const COLONY = colonyJson as Omit<typeof colonyJson, 'sectors' | 'sectorM
   sectorMods: Partial<Record<SectorKind, ColonyMods>>;
   defense: Record<string, number>;
 };
+/** Последствия ответа на событие рейса. */
+export interface EventFx {
+  money?: number; perResident?: number; metal?: number; food?: number; data?: number; squad?: number; orders?: number; debtDay?: number;
+  /** Довольство на несколько дней. */
+  mood?: number;
+  /** Сила объявленного удара, защита от него, отмена хода, карта в следующий груз. */
+  power?: number; shield?: number; cancel?: number; card?: string;
+}
+export interface EventDef {
+  id: string; name: string; text: string;
+  /** Снимок из cardArt.ts. */
+  art: string;
+  /** С какого рейса бывает и что для него нужно. */
+  from?: number; need?: 'strike' | 'plan' | 'people';
+  /** chance - шанс удачи в процентах; при неудаче срабатывает lose. */
+  options: { label: string; fx: EventFx; chance?: number; lose?: EventFx }[];
+}
+export const EVENTS = eventsJson as EventDef[];
+export const EVENT_BY_ID: Record<string, EventDef> = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
 export const CARDS = cardsJson as CardDef[];
 export const CARD_BY_ID: Record<string, CardDef> = Object.fromEntries(CARDS.map((c) => [c.id, c]));
 

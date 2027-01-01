@@ -12,6 +12,7 @@
   "buildPct": 40,
   "settlers": 25,
   "battle": { "seconds": 40, "firstAim": 4, "aimEvery": 6, "lead": 3.5, "roadSpeed": 8, "maxBonus": 5, "blockCells": 20, "incomeDays": 2, "gloom": 10, "gloomFade": 2 },
+  "events": { "day": 2, "memory": 11 },
   "handLimit": 5,
   "policyLimit": 3,
   "offerSize": 3,
@@ -26,7 +27,7 @@
   "homeHp": 3,
   "defense": { "base": 1, "gorge": 1, "home": 2, "radar": 1, "aa_avalanche": 3, "aa_phoenix": 4, "aa_laser": 6 },
   "mobilize": { "base": 250, "step": 200, "max": 4 },
-  "alien": { "strikeFrom": 3, "everyFlightFrom": 10, "power": 2, "powerPerFlight": 0.6, "garrison": 2, "garrisonPerFlight": 0.3, "homeGarrison": 4, "damage": 3 },
+  "alien": { "strikeFrom": 3, "everyFlightFrom": 10, "power": 2, "powerPerFlight": 0.65, "garrison": 2, "garrisonPerFlight": 0.3, "homeGarrison": 4, "damage": 3 },
   "repel": { "money": 600, "data": 1 },
   "sectors": {
     "home": { "name": "Космопорт", "icon": "🚀", "bonus": "Защита +2, ледовые станции дают больше воды. Потеря космопорта - конец партии", "cards": [] },

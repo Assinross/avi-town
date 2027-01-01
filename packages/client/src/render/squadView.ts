@@ -223,7 +223,7 @@ export class SquadView {
     const c = w.colony;
     this.group.visible = !!c;
     if (!c) { if (this.units.size) this.reset(); return; }
-    const running = w.speed > 0 && !w.over && !c.offer;
+    const running = w.speed > 0 && !w.over && !c.offer && !c.event;
     if (running) this.time += dt;
     const live = new Set<string>();
     this.arrows.begin();

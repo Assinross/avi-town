@@ -70,7 +70,7 @@ const ADVICE_GO: Record<AdviceGo, { label: string; go: (actions: ColonyActions) 
 };
 
 function Advice({ v, actions }: { v: ColonyView; actions: ColonyActions }) {
-  if (v.offer) return null;
+  if (v.offer || v.event) return null;
   const a = advice(v, hud.value!);
   // Карта участков и так на виду - кнопка нужна, только когда панель свёрнута
   const go = a.go && (a.go !== 'map' || folded.value) ? ADVICE_GO[a.go] : null;
@@ -335,6 +335,35 @@ export function ColonyOffer({ actions }: { actions: ColonyActions }) {
           <button onClick={() => (offerHidden.value = true)}>Посмотреть на карту</button>
           <button onClick={() => actions.colony({ type: 'skipOffer' })}>Ничего не брать</button>
           <span class="muted">В колоде {v.deck.draw}, в сбросе {v.deck.discard}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Событие рейса: история и два ответа с видимыми последствиями. */
+export function ColonyEvent({ actions }: { actions: ColonyActions }) {
+  const h = hud.value, v = h?.colony, e = v?.event;
+  if (!e || v.offer || h?.over) return null;
+  const art = cardArt.value[e.art];
+  return (
+    <div class="offer-wrap">
+      <div class="panel offer event">
+        {art && <img class="cart big" src={art} alt="" draggable={false} />}
+        <h2>{e.name}</h2>
+        <p>{e.text}</p>
+        <PlanLine v={v} actions={actions} />
+        <div class="answers">
+          {e.options.map((o, i) => (
+            <button key={o.label} class="answer" disabled={!o.can} onClick={() => actions.colony({ type: 'answerEvent', choice: i })}>
+              <b>{o.label}</b>
+              {o.chance === null ? <span>{o.fx}</span> : <>
+                <span class="good">{o.chance}%: {o.fx}</span>
+                <span class="bad">{100 - o.chance}%: {o.lose}</span>
+              </>}
+              {!o.can && <small>Не хватает запасов</small>}
+            </button>
+          ))}
         </div>
       </div>
     </div>

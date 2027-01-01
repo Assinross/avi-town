@@ -3,7 +3,7 @@ import { buildDaysOf, DAYS_PER_WEEK, INVASION_LABELS, PRICES, ZONE_BUILD_DAYS, t
 import { TransitPanel } from './TransitPanel';
 import { BattleHud } from './BattleUi';
 import { Coach, coachOn, restartCoach, setCoach } from './Coach';
-import { ColonyHand, ColonyOffer, ColonyOver, ColonyPanel, openLandMap, type ColonyActions } from './ColonyUi';
+import { ColonyEvent, ColonyHand, ColonyOffer, ColonyOver, ColonyPanel, openLandMap, type ColonyActions } from './ColonyUi';
 import { MilitaryPanel } from './MilitaryPanel';
 import { CommandCenter, openCommandCenter } from './CommandCenter';
 import { CampaignGameOver, CampaignPanel } from './CampaignUi';
@@ -1206,6 +1206,7 @@ function HudBody({ actions }: { actions: HudActions }) {
       {!cityPanelOpen && !commandOpen.value && <Card actions={actions} />}
       {hud.value?.colony ? <ColonyOver actions={actions} /> : <CampaignGameOver actions={actions} />}
       {!cityPanelOpen && <ColonyOffer actions={actions} />}
+      {!cityPanelOpen && <ColonyEvent actions={actions} />}
       <CommandCenter actions={actions} />
       <Toolbar actions={actions} />
 

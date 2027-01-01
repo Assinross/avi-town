@@ -1229,6 +1229,7 @@ function announce(e: GameEvent) {
       if (r.debtWeeks > 0) return raiseAlert(`⚠ Неделя ${r.week}: долг ${-world.money} ¢ больше предела ${r.debtWeeks} нед. подряд. Ещё ${(world.colony ? COLONY : ECONOMY).debt.weeks - r.debtWeeks} - и город банкрот`);
       return flash(`Неделя ${r.week} закрыта: ${r.net >= 0 ? '+' : ''}${r.net} ¢ - отчёт в панели бюджета`);
     }
+    case 'eventResult': flash(e.text); return;
     case 'colonyNews': return; // новости рейса показаны вместе с грузом
     case 'bankrupt': return raiseAlert('Город обанкротился: долг больше предела слишком долго');
     case 'campaignPhase': return raiseAlert(`Новая фаза кампании: ${e.phase === 'invasion' ? 'Вторжение' : e.phase === 'counterattack' ? 'Контрнаступление' : 'Первый контакт'}`);

@@ -418,7 +418,8 @@ export type GameEvent =
   | { type: 'recoveryCompleted'; x: number; y: number; restoredZones: number }
   | { type: 'homeOccupied'; x: number; y: number; source: OccupiedHome['source'] }
   | { type: 'homeFreed'; x: number; y: number }
-  | { type: 'colonyNews'; text: string };
+  | { type: 'colonyNews'; text: string }
+  | { type: 'eventResult'; text: string; good: boolean };
 
 /** Краткоживущие эффекты для отрисовки (выстрелы, взрывы); не сохраняются. */
 export type Fx =
@@ -523,7 +524,7 @@ export interface World {
   fx: Fx[];
 }
 
-export const SAVE_VERSION = 29;
+export const SAVE_VERSION = 30;
 
 /** Первый налёт - примерно через год (330-390 день): год на развитие города и накопление на первую ПВО. */
 export const RAID_FIRST_DAY = 330;
@@ -664,6 +665,7 @@ export function hashWorld(w: World): string {
   if (w.colony) {
     const c = w.colony;
     mix(c.flight); mix(c.orders); mix(c.data); mix(c.shield); mix(c.mobilized); mix(c.debtDay); mix(c.gloom);
+    for (const ch of `${c.event ?? ''}|${c.seen.join()}`) mix(ch.charCodeAt(0));
     if (c.battle) { mix(c.battle.t); mix(c.battle.charge); for (const b of c.battle.blocks) mix(b.use * 2 + (b.dark ? 1 : 0)); }
     for (const s of c.sectors) { mix(['none', 'human', 'alien'].indexOf(s.owner)); mix(s.hp); }
     for (const pile of [c.draw, c.discard, c.hand, c.policies, c.offer ?? []]) for (const card of pile) mix(card.uid * 2 + (card.plus ? 1 : 0));

@@ -4,6 +4,7 @@
 
 import { primeNetworks } from './city';
 import { BUILDING_BY_ID, CARD_BY_ID, COLONY, type CardDef, type ColonyMods, type SectorKind } from '@avi/data';
+import { answerEvent, eventDay } from './events';
 import { landAt, landInfo, makeLand } from './land';
 import { releaseLot } from './lots';
 import { battleBonus, battleCost, createBattle, toggleBlock, type Battle } from './night';
@@ -53,6 +54,9 @@ export interface ColonyState {
   gloom: number;
   /** Ежедневный платёж по кредитам. */
   debtDay: number;
+  /** Событие рейса ждёт ответа (events.ts); seen - недавние, чтобы не повторялись. */
+  event: string | null;
+  seen: string[];
   report: ColonyReport | null;
   /** Чем закончилось: строка для итогового экрана. */
   ending: string | null;
@@ -64,6 +68,7 @@ export type ColonyCommand =
   | { type: 'scrapCard'; uid: number }
   | { type: 'skipOffer' }
   | { type: 'rerollOffer' }
+  | { type: 'answerEvent'; choice: number }
   | { type: 'playCard'; uid: number; x?: number; y?: number }
   | { type: 'discardCard'; uid: number }
   | { type: 'dropPolicy'; uid: number }
@@ -253,7 +258,7 @@ export function newColony(seed: number, size = 64): World {
         : { kind: PRIZES.includes(i) ? prizes.pop()! : pool.pop()!, owner: 'none', hp: C.sectorHp });
   w.colony = {
     flight: 0, ...makeLand(w, HOME, PRIZES), sectors, draw: [], discard: [], hand: [], policies: [], offer: null, nextUid: 1,
-    orders: 0, plan: null, shield: 0, mobilized: 0, squads: [], nextSquad: 1, data: C.startData, debtDay: 0, battle: null, gloom: 0,
+    orders: 0, plan: null, shield: 0, mobilized: 0, squads: [], nextSquad: 1, data: C.startData, debtDay: 0, battle: null, gloom: 0, event: null, seen: [],
     report: null, ending: null, tally: { repelled: 0, lost: 0, stormed: 0, played: 0 },
   };
   const c = w.colony;
@@ -592,7 +597,9 @@ export function startFlight(w: World) {
 export function colonyDay(w: World) {
   const c = w.colony;
   if (!c || w.over) return;
-  c.gloom = Math.max(0, c.gloom - C.battle.gloomFade);
+  // Память о плохом и хорошем тает к нулю с обеих сторон
+  c.gloom = c.gloom > 0 ? Math.max(0, c.gloom - C.battle.gloomFade) : Math.min(0, c.gloom + C.battle.gloomFade);
+  eventDay(w);
   if ((w.day - 1) % C.daysPerFlight !== 0) return;
   // Удар по своей земле, где есть чем держаться, игрок встречает сам
   if (c.plan?.kind === 'strike' && c.sectors[c.plan.target].owner === 'human') c.battle = createBattle(w, c.plan.target);
@@ -690,6 +697,8 @@ export function colonyCommand(w: World, cmd: ColonyCommand, placeCard: (def: Car
       // Сначала новый набор, потом старый в сброс: те же карты не вернутся сразу
       { const old = c.offer; makeOffer(w); c.discard.push(...old); if (!c.offer) makeOffer(w); }
       return done();
+    case 'answerEvent':
+      return answerEvent(w, cmd.choice) ? done() : fail(c.event ? 'no_money' : 'nothing');
     case 'discardCard': {
       const card = inHand(cmd.uid);
       if (!card) return fail('nothing');

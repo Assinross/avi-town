@@ -1,7 +1,7 @@
 // Снимок партии для интерфейса: все числа, по которым игрок принимает решения, считает симуляция.
-import { CARD_BY_ID, COLONY, type CardDef, type SectorKind } from '@avi/data';
+import { CARD_BY_ID, COLONY, EVENT_BY_ID, type CardDef, type EventFx, type SectorKind } from '@avi/data';
 import {
-  BATTLE_TICKS, battleBonus, battleCharge, battleCost, type Battle,
+  BATTLE_TICKS, canAnswer, fxText, battleBonus, battleCharge, battleCost, type Battle,
   assaultForce, marchLength, squadName, squadRoute, totalPower,
   cardCost, cardText, claimCost, colonyMods, daysToFlight, garrison, idleDefense, isGorge, landScore, landUpkeep, mergeTwin, mobilizeCost,
   reachable, sectorCode, sectorDefense, sectorNeighbors, type AlienPlan, type ColonyCard, type ColonyReport, type ColonyState, type SectorOwner, type World,
@@ -32,6 +32,7 @@ export interface ColonyView {
   land: string; centers: number[]; size: number;
   sectors: SectorView[]; plan: (AlienPlan & { code: string }) | null;
   offer: CardView[] | null; hand: CardView[]; policies: CardView[];
+  event: { name: string; text: string; art: string; options: { label: string; fx: string; lose: string | null; chance: number | null; can: boolean }[] } | null;
   deck: { draw: number; discard: number };
   claimCost: number; mobilizeCost: number; mobilized: number;
   /** Доход земли и законов и её содержание, ¢ в день. */
@@ -72,6 +73,13 @@ function battleView(w: World): ColonyView['battle'] {
   };
 }
 
+function eventView(w: World): ColonyView['event'] {
+  const e = EVENT_BY_ID[w.colony?.event ?? ''];
+  if (!e) return null;
+  const say = (fx: EventFx) => fxText(fx, (id) => CARD_BY_ID[id].name);
+  return { name: e.name, text: e.text, art: e.art, options: e.options.map((o, i) => ({ label: o.label, fx: say(o.fx), lose: o.lose ? say(o.lose) : null, chance: o.chance ?? null, can: canAnswer(w, i) })) };
+}
+
 export function colonyView(w: World): ColonyView | null {
   const c = w.colony;
   if (!c) return null;
@@ -104,6 +112,7 @@ export function colonyView(w: World): ColonyView | null {
     }),
     plan: c.plan ? { ...c.plan, code: sectorCode(w, c.plan.target) } : null,
     offer: c.offer ? cards(c.offer) : null, hand: cards(c.hand), policies: cards(c.policies),
+    event: eventView(w),
     deck: { draw: c.draw.length, discard: c.discard.length },
     claimCost: claimCost(w), mobilizeCost: mobilizeCost(c), mobilized: c.mobilized,
     landIncome: colonyMods(w).money, landUpkeep: landUpkeep(c),

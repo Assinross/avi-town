@@ -241,7 +241,7 @@ export function applyCommand(w: World, cmd: Command, history?: History): Command
       if (res.ok) history?.clear();
       return res;
     }
-    case 'takeCard': case 'scrapCard': case 'skipOffer': case 'rerollOffer': case 'playCard': case 'discardCard':
+    case 'takeCard': case 'scrapCard': case 'skipOffer': case 'rerollOffer': case 'answerEvent': case 'playCard': case 'discardCard':
     case 'dropPolicy': case 'upgradeCard': case 'mergeCard': case 'claimSector': case 'assaultSector': case 'moveSquad': case 'mobilize':
     case 'battleStart': case 'battleAuto': case 'battleToggle': {
       const res = colonyCommand(w, cmd, (def) => {

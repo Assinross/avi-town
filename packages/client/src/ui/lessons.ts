@@ -29,7 +29,7 @@ export interface Lesson {
 
 const tap = (c: LessonCtx) => (c.touch ? 'Нажми пальцем' : 'Нажми левой кнопкой мыши');
 const fighting = (c: LessonCtx) => c.v.battle?.phase === 'fight';
-const calm = (c: LessonCtx) => !c.v.offer && !c.v.battle;
+const calm = (c: LessonCtx) => !c.v.offer && !c.v.event && !c.v.battle;
 
 /** Порядок важен: показывается первый подходящий из ещё не пройденных. */
 export const LESSONS: Lesson[] = [

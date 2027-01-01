@@ -3,11 +3,11 @@
 // своим небольшим WebGL, который потом закрывается. Пока снимка нет, на карте прежний значок.
 
 import * as THREE from 'three';
-import { CARDS } from '@avi/data';
+import { CARDS, EVENTS } from '@avi/data';
 import { GeoBuilder } from './builder';
 import type { Frame } from './buildings/parts';
 import { moonBuilding } from './cityMesh';
-import { moonFarm, moonHome, moonIndustry, moonShop, moonTower } from './moon';
+import { alienSpire, moonCrater, moonFarm, moonHome, moonIndustry, moonShop, moonTower } from './moon';
 import { C, moonKit, type MoonKit } from './moon/kit';
 import { roverApc } from './moon/squad';
 import { cardArt } from '../ui/store';
@@ -107,6 +107,27 @@ const SCENES: Record<string, Recipe> = {
   },
   solar_grid: (_, k) => { crater(k); for (const [u, f] of [[-0.24, -0.16], [0.22, -0.16], [0, 0.18]]) { k.box(u, 0.02, f, 0.04, 0.2, 0.04, C.steel); k.solar(u, 0.22, f, 0.42, 0.28); } },
   hydroponics: (g) => moonFarm(g, O, 2, 1),
+  ev_meteor: (_, k) => {
+    k.round(0, 0, 0, [[0.56, 0], [0.48, 0.09], [0.4, 0.13], [0.3, 0.07], [0, 0.03]], [C.pad, C.grey, C.pad, C.padDark], 18);
+    k.ball(0.02, 0.17, 0, 0.19, [C.oreDark, 0xe2622c, C.oreDark, C.oreDark, C.ore, C.ore], 7);
+    for (const [u, f, r] of [[-0.3, 0.3, 0.06], [0.36, 0.2, 0.045], [0.3, -0.3, 0.05]] as const) k.ball(u, 0.12, f, r, C.ore, 5);
+    k.rover(-0.42, 0.02, -0.28, 2.2, C.orange);
+  },
+  ev_probe: (_, k) => {
+    crater(k);
+    k.round(0, 0.3, 0, [[0, -0.1], [0.22, -0.02], [0.34, 0.05], [0.2, 0.12], [0.13, 0.13]], [0x5d437e, 0x7c5aa4, 0xb6f23c, 0x7c5aa4], 14);
+    k.dome(0, 0.43, 0, 0.14, 0.13, [0xb6f23c, 0xd6ff7a]);
+    for (const t of [0.4, 2.5, 4.6]) k.strut(Math.sin(t) * 0.36, 0.02, Math.cos(t) * 0.36, Math.sin(t) * 0.16, 0.3, Math.cos(t) * 0.16, 0.03, 0x5d437e);
+  },
+  ev_trader: (g, k) => {
+    crater(k);
+    k.container(-0.24, 0.022, -0.2, C.violet, 'u', 0.36); k.container(-0.24, 0.155, -0.2, C.yellow, 'u', 0.32);
+    k.rover(0.14, 0.03, 0.08, 0.7, C.pink);
+    for (const [u, c] of [[-0.3, C.red], [-0.18, C.teal], [-0.06, C.yellow]] as const) k.box(u, 0.022, 0.2, 0.09, 0.09, 0.09, c);
+    k.box(0.3, 0.02, -0.24, 0.02, 0.5, 0.02, C.steel); k.box(0.3, 0.4, -0.24, 0.24, 0.13, 0.02, C.pink, C.shell);
+    moonCrater(g, 7, -0.36, 0.1);
+  },
+  ev_alien: (g) => alienSpire(g, 0, 0, 3),
   decoder: (_, k) => { crater(k); crystal(k, -0.18, 0.06, 0.13, 0.56, C.violet, 0xc4b0ff); crystal(k, -0.34, 0.16, 0.07, 0.26, 0x7459c0, C.violet); k.dish(0.2, 0.02, 0, 0.24, 0.3, -0.5); k.box(0.2, 0.02, 0, 0.14, 0.12, 0.14, C.shell); },
 };
 
@@ -123,7 +144,7 @@ let started = false;
 export function shootCardArt() {
   if (started) return;
   started = true;
-  const ids = ['zoneR', 'zoneC', 'zoneI', 'zoneA', 'plant', 'pump', ...CARDS.map((c) => c.id)];
+  const ids = ['zoneR', 'zoneC', 'zoneI', 'zoneA', 'plant', 'pump', ...new Set([...CARDS.map((c) => c.id), ...EVENTS.map((e) => e.art)])];
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(W, H, false);
   renderer.toneMapping = THREE.NeutralToneMapping;

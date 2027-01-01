@@ -203,6 +203,8 @@ const MIGRATIONS: Record<number, (w: Raw) => Raw> = { 2: migrate2to3, 3: migrate
     for (let left = squad; left > 0; left -= 2) squads.push({ id: squads.length + 1, power: Math.min(2, left), sector: home, march: null });
     return { ...w, colony: { ...rest, squads, nextSquad: squads.length + 1, plan: c.plan ? { ...c.plan, route: [c.plan.target] } : null } };
   },
+  // События рейса.
+  29: (w: Raw) => ({ ...w, colony: w.colony ? { ...w.colony, event: null, seen: [] } : null }),
   24: (w: Raw) => { for (const t of w.tiles) t.road = 0; return w; },
 };
 
