@@ -398,7 +398,7 @@ function Toolbar({ actions }: { actions: HudActions }) {
         </div>
       )}
       <ColonyHand actions={actions} />
-      <div class={startHint ? 'hint start-hint' : 'hint'}>
+      <div class={`hint ${startHint ? 'start-hint' : ''} ${h.colony && tool.value !== 'inspect' ? 'busy' : ''}`}>
         {startHint
           ? <span><b>Первый квартал</b> - {startHint}</span>
           : tool.value === 'expedition'

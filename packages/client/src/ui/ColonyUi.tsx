@@ -31,7 +31,7 @@ const offerHidden = signal(false);
 
 function Price({ c }: { c: CardView }) {
   if (!c.money && !c.metal) return <span class="cprice free">бесплатно</span>;
-  return <span class={`cprice ${c.affordable ? '' : 'neg'}`}>{c.money ? `${fmt(c.money)} ¢` : ''}{c.metal ? ` ⛏${c.metal}` : ''}</span>;
+  return <span class={`cprice ${c.affordable ? '' : 'neg'}`}>{c.money ? `${fmt(c.money)} ¢` : ''}{c.metal ? <span class="metal"> ⛏{c.metal}</span> : ''}</span>;
 }
 
 /** Снимок карты; пока не готов - значок. */
