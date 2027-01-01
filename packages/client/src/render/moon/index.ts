@@ -9,3 +9,4 @@ export { academy, hospital, iceWorks, moonLab, moonMine, moonRadar, moonWorkshop
 export { moonCrater, moonPeak, moonRocks, terrarium } from './terrain';
 export { moonSoil } from './soil';
 export { moonSite } from './site';
+export { alienGrowth, alienHive, alienSpire, BIOMASS } from './alien';

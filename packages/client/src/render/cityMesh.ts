@@ -12,7 +12,7 @@ import { addStreet, roundTree } from './streets';
 import { parkingCells } from './parking';
 import type { Frame } from './buildings/parts';
 import { brickHouse, brickWorkshop, clinicBuilding, cottageHouse, departmentStore, detailedBuildings, factoryHall, labBuilding, mineHead, outpostHangar, powerPlant, pumpStation, radarStation, schoolBuilding, shopFront, shopHouse, twoStoreyHouse, warehouse, xcomWorkshop } from './buildings';
-import { academy, hospital, iceWorks, moonArcade, moonCrater, moonFarm, moonHome, moonHouse, moonIndustry, moonLab, moonMall, moonMine, moonPeak, moonRadar, moonRocks, moonShop, moonSite, moonTower, moonWorkshop, outpostBase, reactor, repairBase, roverDepot, spaceport, turretBase } from './moon';
+import { academy, alienGrowth, alienHive, alienSpire, BIOMASS, hospital, iceWorks, moonArcade, moonCrater, moonFarm, moonHome, moonHouse, moonIndustry, moonLab, moonMall, moonMine, moonPeak, moonRadar, moonRocks, moonShop, moonSite, moonTower, moonWorkshop, outpostBase, reactor, repairBase, roverDepot, spaceport, turretBase } from './moon';
 import { apartmentYard } from './yards/apartment';
 import { farmTractor } from './yards/farm';
 import { houseYard, shopPlaza } from './yards/lots';
@@ -49,7 +49,15 @@ export function buildChunkGeometry(w: World, x0: number, y0: number, n: number, 
       g.box(cx, -0.6, cz, 1, 0.6 + top, 1, w.colony ? 0x9fb0bf : PALETTE.dirtSide, 0, groundColor(t, !!w.civic, w.colony ? lunarColor(w, t, x, y) : null));
       if (w.colony && sectorAt(w, x, y) < 0) { addPeak(g, w, t.variant, x, y); continue; }
       if (w.colony && t.terrain === 'rock') { if (t.object === 'none') moonRocks(g, t.variant, cx, cz, w.colony.sectors[sectorAt(w, x, y)]?.kind === 'ore'); }
-      else addTerrainDetail(g, t, cx, cz);
+      else if (!w.colony) addTerrainDetail(g, t, cx, cz);
+      if (w.colony) {
+        const own = sectorAt(w, x, y), sector = own < 0 ? null : w.colony.sectors[own];
+        if (sector?.owner === 'alien') {
+          // Постройка стоит чуть дальше от камеры, чем гарнизон в середине участка
+          if (w.colony.centers[own] === y * w.size + x) { if (sector.kind === 'nest') alienHive(g, cx - 1.6, cz - 1.6); else alienSpire(g, cx - 1.4, cz - 1.4, t.variant); }
+          else if (t.object === 'none' && t.terrain === 'contaminated') alienGrowth(g, t.variant, cx, cz);
+        }
+      }
       if (w.colony && t.object === 'none' && t.terrain === 'wasteland' && t.variant % 19 === 0) moonCrater(g, t.variant, cx, cz);
       addObject(g, w, t, x, y, cx, cz, map);
       const camp = t.object === 'none' ? w.civic?.camps[y * w.size + x] : undefined;
@@ -87,6 +95,11 @@ const MOON_ZONE = { R: 0xd39a78, C: 0x7fa8c8, I: 0xc9b46a, A: 0x8fae78 } as cons
 const blend = (a: number, b: number, k: number) => [16, 8, 0].reduce((out, s) => out | (Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k) << s), 0);
 
 function lunarColor(w: World, t: Tile, x: number, y: number): number | null {
+  // Чужая биомасса на их участке, грязь промзоны - на нашем
+  if (t.terrain === 'contaminated') {
+    const own = sectorAt(w, x, y);
+    return own >= 0 && w.colony!.sectors[own].owner === 'alien' ? blend(BIOMASS, 0x4a6634, rnd(t.variant, 41) * 0.5) : 0x8a8f62;
+  }
   const base = LUNAR[t.terrain];
   if (!base || t.terrain === 'water') return base ?? null;
   const sector = sectorAt(w, x, y);

@@ -80,6 +80,8 @@ export const SOIL_BODY = `
     if (vGrassPos.y > -0.02) {
       float lit = dot(a.rg * 2.0 - 1.0, uSoilSun) * 0.62 + dot(b.gr * 2.0 - 1.0, uSoilSun) * 0.5;
       diffuseColor.rgb *= (0.9 + 0.2 * (a.b * 0.5 + b.b * 0.5)) * (1.0 + clamp(lit, -0.6, 0.45));
+      // Биомасса пришельцев (единственная такая зелень на земле): кислотные прожилки
+      if (diffuseColor.g > diffuseColor.r * 1.45 && diffuseColor.g > diffuseColor.b * 2.4) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.95, 0.09), min(1.0, a.a * 0.45 + b.a * 0.5));
     } else if (vGrassPos.y > -0.2) {
       // Лёд: белые трещины и чуть более тёмная глубина пятнами
       diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.3 * b.b), vec3(0.93, 0.98, 1.0), a.a * 0.6);

@@ -88,9 +88,11 @@ export class ToxicHaze {
   update(w: World, time: number, dark: number) {
     // Маска: 255 - пустая заражённая разведанная клетка; в видеокарту - только при изменении
     let changed = false, any = false;
+    // На Луне дымка тоньше: под ней видна биомасса с наростами
+    const thick = w.colony ? 110 : 255;
     for (let i = 0; i < this.data.length; i++) {
       const t = w.tiles[i];
-      const v = t && t.terrain === 'contaminated' && t.object === 'none' && w.explored[i] ? 255 : 0;
+      const v = t && t.terrain === 'contaminated' && t.object === 'none' && w.explored[i] ? thick : 0;
       if (v) any = true;
       if (this.data[i] !== v) {
         this.data[i] = v;

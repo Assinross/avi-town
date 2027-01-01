@@ -972,7 +972,7 @@ button.danger { background: var(--bad-bg); color: var(--danger); }
 .cprice.neg { color: var(--danger); }
 .hand-empty { align-self: center; padding: 8px 14px; border-radius: 13px; background: var(--glass); box-shadow: var(--shadow); color: var(--muted); font-size: 13px; }
 .laws { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
-.law { padding: 6px 11px; font-size: 12px; text-align: left; white-space: nowrap; border-radius: 11px; background: var(--glass); box-shadow: var(--shadow); color: var(--policy); font-weight: 500; }
+.law { display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 6px 11px; font-size: 12px; text-align: left; white-space: nowrap; border-radius: 11px; background: var(--glass); box-shadow: var(--shadow); color: var(--policy); font-weight: 500; }
 .law.empty { color: var(--muted); font-weight: 400; }
 .toolbar .panel.copen { width: 320px; flex-direction: column; text-align: center; gap: 8px; padding: 16px; }
 .copen .row, .offer .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
