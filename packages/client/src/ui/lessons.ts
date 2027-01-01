@@ -20,6 +20,8 @@ export interface Lesson {
   text: (c: LessonCtx) => LessonText;
   /** Что обвести: селектор панели или место на карте боя. */
   target?: string;
+  /** Второй шаг: когда это место появилось, рамка переходит на него. */
+  next?: string;
   spot?: boolean;
   /** Урок закрывается сам, когда игрок сделал дело. */
   done?: (c: LessonCtx) => boolean;
@@ -155,7 +157,7 @@ export const LESSONS: Lesson[] = [
     }),
   },
   {
-    id: 'land', when: calm, target: '.landmap', map: true, done: (c) => c.v.orders < 1,
+    id: 'land', when: calm, target: '.landmap', next: '.sinfo .act .main', map: true, done: (c) => c.v.orders < 1,
     text: (c) => ({
       title: 'Займи соседний участок',
       what: `Это карта Луны. Синее - твоё, зелёное - пришельцев. Победа - ${COLONY.winScore} очков земли, участок даёт 1, со звездой ★ - 2.`,
@@ -192,7 +194,7 @@ export const LESSONS: Lesson[] = [
     }),
   },
   {
-    id: 'assault', when: (c) => calm(c) && c.v.orders > 0 && c.v.sectors.some((s) => s.owner === 'alien' && s.reachable && !s.storming && s.force.power >= s.garrison), target: '.landmap', map: true,
+    id: 'assault', when: (c) => calm(c) && c.v.orders > 0 && c.v.sectors.some((s) => s.owner === 'alien' && s.reachable && !s.storming && s.force.power >= s.garrison), target: '.landmap', next: '.sinfo .act .main', map: true,
     text: (c) => {
       const s = c.v.sectors.find((x) => x.owner === 'alien' && x.reachable && x.force.power >= x.garrison)!;
       return {

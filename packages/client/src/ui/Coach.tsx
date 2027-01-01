@@ -73,7 +73,7 @@ export function Coach({ setSpeed, openMap }: { setSpeed: (n: number) => void; op
       if (!card || !mark) return;
       const W = window.innerWidth, H = window.innerHeight, w = card.offsetWidth, hh = card.offsetHeight;
       const spot = lesson.spot ? coachSpot.value : null;
-      const el = lesson.target ? document.querySelector(lesson.target) : null;
+      const el = (lesson.next && document.querySelector(lesson.next)) || (lesson.target ? document.querySelector(lesson.target) : null);
       const r = spot ? new DOMRect(spot.x - 46, spot.y - 46, 92, 92) : el?.getBoundingClientRect();
       const seen = !!r && r.width > 0;
       mark.style.display = seen ? 'block' : 'none';
@@ -85,8 +85,8 @@ export function Coach({ setSpeed, openMap }: { setSpeed: (n: number) => void; op
         else if (r.left - GAP - w > 0) { x = r.left - GAP - w; y = midY; }
         else if (r.bottom + GAP + hh < H) { x = midX; y = r.bottom + GAP; }
         else if (r.top - GAP - hh > 0) { x = midX; y = r.top - GAP - hh; }
-        // Рядом места нет: к краю экрана, дальнему от цели
-        else { x = midX; y = r.top + r.height / 2 > H / 2 ? 8 : H - hh - 8; }
+        // Рядом места нет: к тому краю экрана, где карточка меньше закроет цель
+        else { x = midX; y = 8 + hh - r.top < r.bottom - (H - hh - 8) ? 8 : H - hh - 8; }
       }
       card.style.left = `${x}px`;
       card.style.top = `${y}px`;
@@ -100,7 +100,7 @@ export function Coach({ setSpeed, openMap }: { setSpeed: (n: number) => void; op
   return (
     <div class={`coach-layer ${v!.battle ? 'night' : ''}`}>
       <div ref={ring} class={`coach-ring ${lesson.spot ? 'spot' : ''}`} />
-      <div ref={box} class="panel coach" role="dialog" aria-label={t.title}>
+      <div ref={box} class={`panel coach ${lesson.done ? 'todo' : ''}`} role="dialog" aria-label={t.title}>
         <b>🎓 {t.title}</b>
         <span>{t.what}</span>
         {t.now && <div class="coach-now"><b>Что нажать сейчас</b><ol>{t.now.map((x) => <li>{x}</li>)}</ol></div>}

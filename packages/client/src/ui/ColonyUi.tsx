@@ -24,7 +24,8 @@ const KIND_NAME: Record<CardView['kind'], string> = { building: 'Здание', 
 const picked = signal<number | null>(null);
 const opened = signal<number | null>(null);
 /** Карта участков свёрнута до счёта и хода пришельцев: на телефоне она закрывает город. */
-const folded = signal(window.innerWidth <= 700);
+const phone = () => window.innerWidth <= 700;
+const folded = signal(phone());
 export const openLandMap = () => { folded.value = false; };
 /** Груз свёрнут, чтобы посмотреть на карту города. */
 const offerHidden = signal(false);
@@ -127,7 +128,7 @@ function SectorInfo({ s, v, actions }: { s: SectorView; v: ColonyView; actions: 
       {s.owner !== 'human' && def.cards.length > 0 && <span class="muted">Добавит в колоду: {def.cards.map((id) => CARD_NAMES[id]).join(', ')}</span>}
       {/* Действие прилипает к низу панели: его видно на любом экране */}
       {s.owner !== 'human' && <div class="act">
-        {s.owner === 'none' && <button class="main" disabled={!!(why ?? poor)} onClick={() => { if (actions.colony({ type: 'claimSector', sector: s.index })) picked.value = null; }}>🚩 Занять · {fmt(price)} ¢</button>}
+        {s.owner === 'none' && <button class="main" disabled={!!(why ?? poor)} onClick={() => { if (actions.colony({ type: 'claimSector', sector: s.index })) { picked.value = null; folded.value = phone(); } }}>🚩 Занять · {fmt(price)} ¢</button>}
         {s.owner === 'alien' && <button class="main" disabled={!!(why ?? squadWhy ?? poor)} onClick={() => actions.colony({ type: 'assaultSector', sector: s.index })}>⚔ Штурм · {fmt(price)} ¢</button>}
         {s.owner !== 'human' && (why ?? (s.owner === 'alien' ? squadWhy : null) ?? poor) && <span class="warn">{why ?? (s.owner === 'alien' ? squadWhy : null) ?? poor}</span>}
       </div>}
@@ -247,6 +248,8 @@ export function ColonyPanel({ actions }: { actions: ColonyActions }) {
   const v = hud.value?.colony;
   if (!v) return null;
   const sel = picked.value === null ? null : v.sectors[picked.value];
+  // С инструментом в руке на телефоне нужна земля, а не панель
+  const shut = folded.value || (phone() && tool.value !== 'inspect');
   return (
     <div class="panel colony">
       <div class="colony-head">
@@ -258,7 +261,7 @@ export function ColonyPanel({ actions }: { actions: ColonyActions }) {
       <FlightBar v={v} />
       <PlanLine v={v} actions={actions} />
       {!sel && <Advice v={v} actions={actions} />}
-      {!folded.value && <>
+      {!shut && <>
       <LandMap v={v} actions={actions} />
       <Squads v={v} />
       {sel ? <SectorInfo s={sel} v={v} actions={actions} />

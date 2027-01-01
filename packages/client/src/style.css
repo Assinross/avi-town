@@ -1134,5 +1134,7 @@ button.danger { background: var(--bad-bg); color: var(--danger); }
 .coach-now b { font-weight: 500; }
 .coach-now ol { margin: 5px 0 0; padding-left: 19px; }
 .coach .muted { font-size: 13px; }
+/* На телефоне урок с делом короче: он не должен закрывать то, что просит нажать */
+@media (max-width: 700px) { .coach.todo > .muted { display: none; } }
 .coach .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 .coach-off { padding: 6px 8px; color: var(--muted); font-size: 12px; font-weight: 400; background: none; }
