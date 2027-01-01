@@ -281,7 +281,7 @@ function focusSector(i: number, zoom = 1.2) {
 }
 
 function focusStart() {
-  if (world.colony) return focusSector(world.colony.sectors.findIndex((s) => s.kind === 'home'), 1.7);
+  if (world.colony) return focusSector(world.colony.sectors.findIndex((s) => s.kind === 'home'), 1.25);
   if (!world.civic) {
     focusBunker();
     return;

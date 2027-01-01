@@ -1,8 +1,8 @@
 // Процедурная геометрия участка карты по состоянию мира. Тайл = 1 единица, центр тайла (x+0.5, z+0.5).
 
 import * as THREE from 'three';
-import { BUILDING_BY_ID } from '@avi/data';
-import { buildDaysOf, demolishing, lotCenter, tileAt, usesLots, ZONE_BUILD_DAYS, type Tile, type World } from '@avi/sim';
+import { BUILDING_BY_ID, type SectorKind } from '@avi/data';
+import { buildDaysOf, demolishing, lotCenter, sectorAt, tileAt, usesLots, ZONE_BUILD_DAYS, type Tile, type World } from '@avi/sim';
 import { GeoBuilder } from './builder';
 import { buildingFrontage, type CityMap } from './cityMap';
 import { KC, KI, MODELS, NATURE, PROPS, painted, type KcName, type KiName, type Model, type ModelName, type NatureName } from './models';
@@ -44,8 +44,9 @@ export function buildChunkGeometry(w: World, x0: number, y0: number, n: number, 
       }
       if (skip?.(t)) continue;
       const top = t.terrain === 'water' ? WATER_TOP : 0;
-      g.box(cx, -0.6, cz, 1, 0.6 + top, 1, PALETTE.dirtSide, 0, groundColor(t, !!w.civic, !!w.colony));
+      g.box(cx, -0.6, cz, 1, 0.6 + top, 1, PALETTE.dirtSide, 0, groundColor(t, !!w.civic, w.colony ? lunarColor(w, t, x, y) : null));
       addTerrainDetail(g, t, cx, cz);
+      if (w.colony && t.object === 'none' && t.terrain === 'wasteland' && t.variant % 19 === 0) addCrater(g, t.variant, cx, cz);
       addObject(g, w, t, x, y, cx, cz, map);
       const camp = t.object === 'none' ? w.civic?.camps[y * w.size + x] : undefined;
       if (camp) {
@@ -73,12 +74,29 @@ export function buildChunkGeometry(w: World, x0: number, y0: number, n: number, 
 
 /** Лунный грунт: серая пыль, лёд вместо воды, плодородные пятна приглушены. */
 const LUNAR: Partial<Record<Tile['terrain'], number>> = { wasteland: 0xa09e9b, soil: 0x8f8a74, rock: 0x85827f, water: 0xa8d4e6 };
+/** Оттенок пыли по виду участка: землю видно без подписи. */
+const SECTOR_DUST: Record<SectorKind, number> = {
+  home: 0xa8aaae, nest: 0x8b9676, plain: 0xa3a09a, ice: 0xb6cbd8, ore: 0xa07c68, sun: 0xc6b98d, crater: 0x74757c, signal: 0x9b90b4,
+};
 
-function groundColor(t: Tile, peaceful: boolean, lunar: boolean): number {
+function lunarColor(w: World, t: Tile, x: number, y: number): number | null {
+  const base = LUNAR[t.terrain];
+  if (!base || t.terrain === 'water') return base ?? null;
+  // Край участка волнистый: соседние земли заходят друг в друга, а не режутся по линейке
+  const sx = Math.min(w.size - 1, Math.max(0, Math.round(x + 1.7 * Math.sin(y * 0.8 + x * 0.25))));
+  const sy = Math.min(w.size - 1, Math.max(0, Math.round(y + 1.7 * Math.sin(x * 0.7 + 1.3))));
+  const dust = SECTOR_DUST[w.colony!.sectors[sectorAt(w, sx, sy)].kind];
+  const shade = (0.985 + 0.03 * rnd(t.variant, 40)) * (t.terrain === 'rock' ? 0.84 : 1);
+  const mix = t.terrain === 'soil' ? 0.55 : 0;
+  const part = (k: number) => Math.min(255, Math.round((((dust >> k) & 255) * (1 - mix) + ((base >> k) & 255) * mix) * shade));
+  return (part(16) << 16) | (part(8) << 8) | part(0);
+}
+
+function groundColor(t: Tile, peaceful: boolean, lunar: number | null): number {
   if (t.object === 'zone' && t.zone) return PALETTE.zoneLot[t.zone];
   if (t.object === 'building') return PALETTE.yard;
   if (t.object === 'crash') return PALETTE.scorch;
-  if (lunar && LUNAR[t.terrain]) return LUNAR[t.terrain]!;
+  if (lunar !== null) return lunar;
   if (peaceful && t.terrain === 'wasteland') return 0xa7b783;
   return pick(PALETTE.ground[t.terrain], t.variant);
 }
@@ -110,6 +128,14 @@ function addTerrainDetail(g: GeoBuilder, t: Tile, cx: number, cz: number) {
       g.box(cx + (rnd(t.variant, i + 20) - 0.5) * 0.6, 0, cz + (rnd(t.variant, i + 30) - 0.5) * 0.6, s, s * 0.8, s, pick(PALETTE.boulder, i + t.variant), rnd(t.variant, i) * 3);
     }
   }
+}
+
+/** Мелкий кратер: пологий вал и тёмное дно. */
+function addCrater(g: GeoBuilder, v: number, cx: number, cz: number) {
+  const r = 0.2 + rnd(v, 50) * 0.24;
+  const at = (y: number) => new THREE.Matrix4().makeTranslation(cx, y, cz);
+  g.cylinder(at(0), r, 0.05, 0xaeaba6, 14, 0xc2bfba, r * 0.8);
+  g.cylinder(at(0.05), r * 0.66, 0.004, 0x66646a, 14);
 }
 
 /** Поворот фасада к ближайшей дороге: 0 - к +z, 1 - к +x, 2 - к -z, 3 - к -x. */

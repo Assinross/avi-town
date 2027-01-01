@@ -412,13 +412,15 @@ export class SceneView {
     // Ночь боя перекрывает ночь города; закат - тёплым светом, как сумерки налёта
     const dark = 1 - (1 - this.night) * (1 - cityNight * CITY_NIGHT);
     const dusk = Math.max(m, sunset * 0.35);
-    const warm = (1 - m) * sunset;
+    // На Луне нет воздуха: свет белый весь день, заря почти не красит землю
+    const moon = !!this.world.colony;
+    const warm = (1 - m) * sunset * (moon ? 0.15 : 1);
     (this.scene.background as THREE.Color).copy(this.daySky).lerp(this.duskSky, dusk).lerp(this.nightSky, dark);
     this.hemi.intensity = HEMI * (1 - dusk * 0.68) - dark * (HEMI - NIGHT_HEMI_LEVEL);
     this.hemi.color.setHex(HEMI_SKY).lerp(this.color.setHex(hour < 12 ? DAWN_SKY : EVENING_SKY), warm * 0.4).lerp(this.color.setHex(NIGHT_HEMI), dark);
-    this.hemi.groundColor.setHex(HEMI_GROUND).lerp(this.color.setHex(NIGHT_GROUND), dark);
+    this.hemi.groundColor.setHex(moon ? 0xa9abb2 : HEMI_GROUND).lerp(this.color.setHex(NIGHT_GROUND), dark);
     this.sun.intensity = SUN - dusk * 1.9 - dark * (SUN - NIGHT_SUN_LEVEL);
-    this.sun.color.setHex(SUN_COLOR).lerp(this.color.setHex(0xff9a6a), m).lerp(this.color.setHex(LOW_SUN), warm * 0.7).lerp(this.moonColor, dark);
+    this.sun.color.setHex(moon ? 0xfff3e2 : SUN_COLOR).lerp(this.color.setHex(0xff9a6a), m).lerp(this.color.setHex(LOW_SUN), warm * 0.7).lerp(this.moonColor, dark);
     this.fog.color.copy(this.scene.background as THREE.Color);
     // Туман сгущается только в бою: ночной город остаётся виден целиком
     const night = this.night;
