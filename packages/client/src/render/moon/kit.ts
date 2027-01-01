@@ -132,7 +132,7 @@ export function moonKit(g: GeoBuilder, o: Frame, u0: number, f0: number, y0: num
   const inverse = frame.clone().invert();
   /** Точка детали с матрицей m в осях участка - чтобы вести к ней балку. */
   const tip = (m: THREE.Matrix4, x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(m).applyMatrix4(inverse).toArray();
-  return { ...base, mat, tiltF, tip, round, dome, tube, vault, port, solar, dish, lamp, container, strut, ball, rover, plate };
+  return { ...base, g, mat, tiltF, tip, round, dome, tube, vault, port, solar, dish, lamp, container, strut, ball, rover, plate };
 }
 
 export type MoonKit = ReturnType<typeof moonKit>;

@@ -1,12 +1,11 @@
 // Машина отряда: шестиколёсный броневик колонии. Размеры - как у прежнего (0.36 длиной), масштаб даёт squadView.
 import * as THREE from 'three';
 import { GeoBuilder } from '../builder';
-import { roadTop } from '../cityMap';
 import { C } from './kit';
 
-export function roverApc(): THREE.BufferGeometry {
+/** t - высота, на которой стоят колёса. */
+export function roverApc(t: number): THREE.BufferGeometry {
   const g = new GeoBuilder();
-  const t = roadTop();
   for (const z of [-0.125, 0, 0.125]) for (const x of [-0.088, 0.088]) {
     g.cylinder(new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(x + 0.018, t + 0.036, z), 0.038, 0.036, C.black, 10, C.steel);
   }

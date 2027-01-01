@@ -11,7 +11,7 @@ import type { TransitCommand } from '@avi/sim';
 import { transitOpen } from './store';
 import { signal } from '@preact/signals';
 import { currentQualityId, saveQuality, touchMode, type QualityId } from '../platform/device';
-import { budgetOpen, bunkerOpen, canUndo, card, cityPanels, closeCityPanels, clock, combat, commandOpen, drawer, flash, hoverInfo, hud, notes, openCityPanel, overlay, researchOpen, scoutCount, selectedUnit, settingsOpen, squadOpen, statsOpen, tool, type CombatState, type CombatUnit, type HudState, type SquadMember, type Tool } from './store';
+import { budgetOpen, bunkerOpen, canUndo, card, cardArt, cityPanels, closeCityPanels, clock, combat, commandOpen, drawer, flash, hoverInfo, hud, notes, openCityPanel, overlay, researchOpen, scoutCount, selectedUnit, settingsOpen, squadOpen, statsOpen, tool, type CombatState, type CombatUnit, type HudState, type SquadMember, type Tool } from './store';
 
 export interface HudActions {
   transit: (cmd: TransitCommand) => void;
@@ -244,13 +244,15 @@ function ToolCard({ x, h }: { x: ToolDef; h: HudState }) {
   const d = x.def;
   const locked = d ? lockReason(d, h) : null;
   const lack = d && !locked ? shortage(d, h) : null;
+  // В колонии на кнопке - снимок того, что построится
+  const art = h.colony && !locked ? cardArt.value[d ? d.id : x.id] : undefined;
   const pick = () => {
     tool.value = x.id;
     drawer.value = null;
   };
   return (
     <button class={`bcard ${tool.value === x.id ? 'active' : ''} ${locked ? 'locked' : ''}`} disabled={!!locked} onClick={pick} title={locked ? undefined : x.hint}>
-      <span class="bicon">{locked ? '🔒' : x.icon}</span>
+      {art ? <img class="cart" src={art} alt="" draggable={false} /> : <span class="bicon">{locked ? '🔒' : x.icon}</span>}
       {locked ? (
         // Неизученное: характеристики скрыты до исследования
         <>

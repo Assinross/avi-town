@@ -26,6 +26,8 @@ export class SectorView {
   readonly group = new THREE.Group();
   private key = '';
   private aim: THREE.Mesh | null = null;
+  private signs: { sign: THREE.Mesh; at: { x: number; y: number }; own: (x: number, z: number) => boolean }[] = [];
+  private revision = -1;
 
   reset() { this.key = ''; }
 
@@ -38,6 +40,8 @@ export class SectorView {
       this.group.remove(mesh);
     }
     this.aim = null;
+    this.signs = [];
+    this.revision = -1;
   }
 
   private plane(w: number, d: number, x: number, z: number, y: number, material: THREE.MeshBasicMaterial) {
@@ -57,7 +61,11 @@ export class SectorView {
       this.clear();
       if (c) this.build(w);
     }
-    if (this.aim) (this.aim.material as THREE.MeshBasicMaterial).opacity = 0.14 + 0.1 * Math.sin(time * 3);
+    if (c && this.revision !== w.revision) {
+      this.revision = w.revision;
+      this.placeSigns(w);
+    }
+    if (this.aim) (this.aim.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.4 * Math.sin(time * 3);
   }
 
   /** Плоская фигура из прямоугольников [x, z, ширина, глубина]. */
@@ -71,6 +79,21 @@ export class SectorView {
     mesh.userData.noOutline = true;
     this.group.add(mesh);
     return mesh;
+  }
+
+  /** Подпись лежит на свободной земле участка: сперва ближе к камере (дальний край закрыт горами), в застроенном участке прячется. */
+  private placeSigns(w: World) {
+    const free = (x: number, z: number) => w.tiles[z * w.size + x].object === 'none';
+    for (const { sign, at, own } of this.signs) {
+      const row = [5, 4, -4, 6, 3, -5, 7, 2, -3, 0, -6].find((d) => {
+        for (let x = at.x - 3; x <= at.x + 5; x++) for (const z of [at.y + d, at.y + d + 1]) {
+          if (own(x, z) ? !free(x, z) : x < at.x + 4 && x > at.x - 3) return false;
+        }
+        return true;
+      });
+      sign.visible = row !== undefined;
+      if (row !== undefined) sign.position.z = at.y + row + 1;
+    }
   }
 
   private build(w: World) {
@@ -93,11 +116,12 @@ export class SectorView {
       }
       this.shape(rim, 0.06, new THREE.MeshBasicMaterial({ color: COLOR[s.owner], transparent: true, opacity: s.owner === 'none' ? 0.3 : 0.85, depthWrite: false }));
       const at = sectorCenter(w, i), prize = COLONY.sectors[s.kind].worth ? ' ★★' : '';
-      // Подпись ближе к камере: дальний край часто закрыт горами
-      const row = own(at.x + 3, at.y + 5) && own(at.x - 2, at.y + 5) ? at.y + 5.5 : at.y - 3.5;
-      this.plane(8.75, 1.25, at.x + 1.6, row, 0.07, new THREE.MeshBasicMaterial({ map: label(`${sectorCode(w, i)} ${COLONY.sectors[s.kind].name}${prize}`), transparent: true, depthWrite: false }));
+      const sign = this.plane(8.75, 1.25, at.x + 1.6, at.y, 0.07, new THREE.MeshBasicMaterial({ map: label(`${sectorCode(w, i)} ${COLONY.sectors[s.kind].name}${prize}`), transparent: true, depthWrite: false }));
+      this.signs.push({ sign, at, own });
       if (c.plan?.target === i) {
-        this.aim = this.shape(cells[i].map((idx) => [idx % size, Math.floor(idx / size), 1, 1]), 0.05, new THREE.MeshBasicMaterial({ color: c.plan.kind === 'strike' ? 0xff4d4d : 0x9be23c, transparent: true, opacity: 0.2, depthWrite: false }));
+// Цель хода пришельцев - мигающая граница: заливка красила дома и дороги
+        this.aim = this.shape(rim, 0.065, new THREE.MeshBasicMaterial({ color: c.plan.kind === 'strike' ? 0xff3b3b : 0x9be23c, transparent: true, depthWrite: false }));
+        this.aim.renderOrder = 2;
       }
     });
   }

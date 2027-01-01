@@ -962,8 +962,8 @@ button.danger { background: var(--bad-bg); color: var(--danger); }
 .hcard.policy, .ocard.policy, .copen.policy { --kind: var(--policy); }
 .hcard { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px; width: 112px; min-width: 112px; min-height: 92px; padding: 8px 6px; font-size: 12px; white-space: normal; text-align: center; background: var(--glass); border-radius: 15px; box-shadow: var(--shadow); }
 .hcard b { font-weight: 500; }
-.hcard > span:first-child, .cicon { display: grid; place-items: center; border-radius: 30%; background: color-mix(in srgb, var(--kind) 15%, var(--glass)); color: var(--kind); line-height: 1; }
-.hcard > span:first-child { width: 34px; height: 34px; font-size: 16px; }
+.hicon, .cicon { display: grid; place-items: center; border-radius: 30%; background: color-mix(in srgb, var(--kind) 15%, var(--glass)); color: var(--kind); line-height: 1; }
+.hicon { width: 34px; height: 34px; font-size: 16px; }
 .hcard.poor { background: var(--glass-hi); }
 .hcard.sel, .hcard.placing { box-shadow: 0 0 0 3px var(--kind), var(--shadow); }
 .hcard.twin { box-shadow: 0 0 0 2px #f0b429, var(--shadow); }
@@ -977,6 +977,8 @@ button.danger { background: var(--bad-bg); color: var(--danger); }
 .toolbar .panel.copen { width: 320px; flex-direction: column; text-align: center; gap: 8px; padding: 16px; }
 .copen .row, .offer .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
 .ckind { color: var(--kind); font-size: 12px; font-weight: 500; }
+.cart { width: 72px; height: 62px; object-fit: contain; pointer-events: none; }
+.cart.big { width: 100%; height: 116px; padding: 6px; border-radius: 14px; background: radial-gradient(circle at 50% 42%, var(--glass), color-mix(in srgb, var(--kind) 20%, var(--glass))); }
 .cicon { width: 58px; height: 58px; font-size: 26px; }
 .ctext { font-size: 13px; line-height: 1.45; color: var(--muted); }
 .copen > b, .ocard > b { font-size: 15px; font-weight: 500; }
@@ -999,8 +1001,10 @@ button.danger { background: var(--bad-bg); color: var(--danger); }
   .offer-cards { grid-template-columns: 1fr; gap: 8px; }
   .ocard { display: grid; grid-template-columns: 50px 1fr auto; gap: 2px 10px; padding: 10px; text-align: left; align-items: center; justify-items: start; }
   .ocard .cicon { grid-row: 1 / 4; width: 46px; height: 46px; font-size: 21px; }
-  .ocard .ckind, .ocard > b, .ocard .ctext { grid-column: 2; }
-  .ocard .cprice { grid-column: 3; grid-row: 1 / 4; justify-self: end; }
+  .ocard .cart.big { grid-row: 1 / 4; width: 50px; height: 50px; padding: 2px; }
+  .ocard .ckind, .ocard > b { grid-column: 2; }
+  .ocard .ctext { grid-column: 2 / 4; }
+  .ocard .cprice { grid-column: 3; grid-row: 1 / 3; justify-self: end; }
   .ocard button.active { grid-column: 1 / 3; margin-top: 4px; }
   .ocard .scrap { grid-column: 3; width: auto; padding: 4px 6px; }
   .hcard { width: 94px; min-width: 94px; min-height: 76px; font-size: 11px; }

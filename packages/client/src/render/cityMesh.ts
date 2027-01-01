@@ -10,6 +10,7 @@ import { hash01, windowGrid, type LightKind } from './nightPlan';
 import { PALETTE, pick } from './palette';
 import { addStreet, roundTree } from './streets';
 import { parkingCells } from './parking';
+import type { Frame } from './buildings/parts';
 import { brickHouse, brickWorkshop, clinicBuilding, cottageHouse, departmentStore, detailedBuildings, factoryHall, labBuilding, mineHead, outpostHangar, powerPlant, pumpStation, radarStation, schoolBuilding, shopFront, shopHouse, twoStoreyHouse, warehouse, xcomWorkshop } from './buildings';
 import { academy, hospital, iceWorks, moonArcade, moonCrater, moonFarm, moonHome, moonHouse, moonIndustry, moonLab, moonMall, moonMine, moonPeak, moonRadar, moonRocks, moonShop, moonSite, moonTower, moonWorkshop, outpostBase, reactor, repairBase, roverDepot, spaceport, turretBase } from './moon';
 import { apartmentYard } from './yards/apartment';
@@ -1336,17 +1337,16 @@ function addRecoveryOffice(g: GeoBuilder, x: number, z: number, level: number) {
 }
 
 /** Здания с лунным обликом; false - рецепт общий с мирным городом. */
-function moonBuilding(g: GeoBuilder, id: string, t: Tile, w: World, x: number, z: number): boolean {
-  const o = oriented(x, z, buildingFrontage(w, t.root, BUILDING_BY_ID[id].size).face);
+export function moonBuilding(g: GeoBuilder, id: string, o: Frame, level: number, x: number, z: number): boolean {
   const seed = x * 9.1 + z;
   switch (id) {
     case 'bunker': spaceport(g, o, seed); return true;
     case 'plant': reactor(g, o, seed); return true;
     case 'pump': iceWorks(g, o, seed); return true;
     case 'mine': moonMine(g, o, seed); return true;
-    case 'school': academy(g, o, seed); addMunicipalUpgradeSign(g, x, z, t.level, 0x5095d0); return true;
-    case 'clinic': hospital(g, o, seed); addMunicipalUpgradeSign(g, x, z, t.level, 0xdc5b5b); return true;
-    case 'recovery_office': repairBase(g, o, t.level, seed); return true;
+    case 'school': academy(g, o, seed); addMunicipalUpgradeSign(g, x, z, level, 0x5095d0); return true;
+    case 'clinic': hospital(g, o, seed); addMunicipalUpgradeSign(g, x, z, level, 0xdc5b5b); return true;
+    case 'recovery_office': repairBase(g, o, level, seed); return true;
     case 'outpost': outpostBase(g, o, seed); return true;
     case 'lab': case 'lab2': case 'lab3': moonLab(g, o, BUILDING_BY_ID[id].labTier ?? 1, seed); return true;
     case 'workshop': moonWorkshop(g, o, seed); return true;
@@ -1370,7 +1370,7 @@ function addBuilding(g: GeoBuilder, t: Tile, cx: number, cz: number, w: World) {
   const x = cx + off, z = cz + off;
   if (t.build > 0 && w.colony) return moonSite(g, oriented(x, z, buildingFrontage(w, t.root, def.size).face), def.size, def.size, 1 - t.build / buildDaysOf(w, def), t.variant);
   if (t.build > 0) return addSite(g, def.size, 1 - t.build / buildDaysOf(w, def), def.size * 2, t.variant, x, z);
-  const lunar = w.colony ? moonBuilding(g, def.id, t, w, x, z) : false;
+  const lunar = w.colony ? moonBuilding(g, def.id, oriented(x, z, buildingFrontage(w, t.root, def.size).face), t.level, x, z) : false;
   if (!lunar) switch (def.id) {
     case 'plant': addPlant(g, x, z); break;
     case 'pump': addPump(g, t.variant, x, z); break;

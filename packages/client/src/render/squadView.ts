@@ -6,6 +6,7 @@ import {
 } from '@avi/sim';
 import { createCharacter, type CharacterHandle } from './characters';
 import { Arrows, createLabel, drawLabel, scaleLabel, type Point } from './mapMarks';
+import { roadTop } from './cityMap';
 import { roverApc } from './moon/squad';
 
 const SOLDIER = 0.95, APC = 2.3;
@@ -183,7 +184,7 @@ export class SquadView {
     if (!u) {
       let apc: THREE.Mesh | null = null;
       if (key[0] === 's') {
-        apc = new THREE.Mesh(this.apcGeo ??= roverApc(), this.apcMat);
+        apc = new THREE.Mesh(this.apcGeo ??= roverApc(roadTop()), this.apcMat);
         apc.scale.setScalar(APC);
         apc.castShadow = true;
       }

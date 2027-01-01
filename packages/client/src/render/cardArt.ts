@@ -1,0 +1,164 @@
+// Снимки для карт и кнопок стройки: те же рецепты, что стоят на карте города, а приказам и законам -
+// маленькие сценки из того же набора деталей. Рисуются один раз за запуск, по одной за кадр,
+// своим небольшим WebGL, который потом закрывается. Пока снимка нет, на карте прежний значок.
+
+import * as THREE from 'three';
+import { CARDS } from '@avi/data';
+import { GeoBuilder } from './builder';
+import type { Frame } from './buildings/parts';
+import { moonBuilding } from './cityMesh';
+import { moonFarm, moonHome, moonIndustry, moonShop, moonTower } from './moon';
+import { C, moonKit, type MoonKit } from './moon/kit';
+import { roverApc } from './moon/squad';
+import { cardArt } from '../ui/store';
+
+/** Размер снимка: кадр шире, чем выше, - модель занимает карту целиком. */
+const W = 276, H = 204;
+const O: Frame = { at: (u, f) => [u, f], rot: 0 };
+type Recipe = (g: GeoBuilder, k: MoonKit) => void;
+
+const flag = (k: MoonKit, u: number, f: number, h: number, color: number) => {
+  k.box(u, 0.02, f, 0.03, h, 0.03, C.steel);
+  k.box(u + 0.15, 0.02 + h - 0.2, f, 0.28, 0.19, 0.02, color);
+  k.box(u + 0.15, 0.02 + h - 0.125, f, 0.285, 0.04, 0.024, C.shell);
+};
+const coins = (k: MoonKit, u: number, f: number, n: number, y = 0.022) => {
+  for (let i = 0; i < n; i++) k.round(u + Math.sin(i * 2.3 + u) * 0.012, y + i * 0.045, f, [[0.115, 0], [0.115, 0.036], [0.085, 0.037], [0.085, 0.03], [0, 0.03]], [C.foil, C.yellow, C.foil, C.yellow], 16);
+};
+const crystal = (k: MoonKit, u: number, f: number, r: number, h: number, color: number, top: number) => k.round(u, 0.02, f, [[r * 0.7, 0], [r, h * 0.55], [0, h]], [color, top], 6);
+const crater = (k: MoonKit) => k.round(0, 0, 0, [[0.52, 0], [0.5, 0.03], [0, 0.031]], [C.padDark, C.pad], 20);
+
+const SCENES: Record<string, Recipe> = {
+  zoneR: (g) => moonHome(g, O, 0),
+  zoneC: (g) => moonShop(g, O, 0),
+  zoneI: (g) => moonIndustry(g, O, 2, 3),
+  zoneA: (g) => moonFarm(g, O, 1, 2),
+  grant: (_, k) => { crater(k); k.container(-0.12, 0.022, -0.16, C.blue, 'u', 0.44); k.container(-0.08, 0.155, -0.16, C.orange, 'u', 0.36); coins(k, 0.24, 0.1, 6); coins(k, 0, 0.22, 4); coins(k, 0.3, -0.16, 3); },
+  loan: (_, k) => {
+    k.plate();
+    k.box(0, 0.022, -0.02, 0.76, 0.06, 0.56, C.grey);
+    k.box(0, 0.08, -0.06, 0.6, 0.34, 0.38, C.shell);
+    for (const u of [-0.27, -0.09, 0.09, 0.27]) k.round(u, 0.08, 0.2, [[0.04, 0], [0.034, 0.34], [0, 0.34]], C.shell, 10);
+    k.box(0, 0.42, 0, 0.74, 0.06, 0.52, C.foil);
+    k.dome(0, 0.48, -0.03, 0.2, 0.17, [C.blue, C.blue, C.glassLight]);
+    k.box(0, 0.08, 0.135, 0.13, 0.22, 0.02, C.window);
+    coins(k, 0.34, 0.36, 3);
+  },
+  shield: (g, k) => {
+    moonHome(g, O, 0);
+    const r = 0.56;
+    for (let i = 0; i < 10; i++) for (let j = 0; j < 4; j++) {
+      const p = (jj: number): [number, number, number] => { const a = (jj / 4) * Math.PI / 2, t = (i / 10) * Math.PI * 2; return [Math.sin(t) * Math.cos(a) * r, 0.02 + Math.sin(a) * r, Math.cos(t) * Math.cos(a) * r]; };
+      k.strut(...p(j), ...p(j + 1), 0.016, 0x59c8f0);
+      const a = (j / 4) * Math.PI / 2, t = ((i + 1) / 10) * Math.PI * 2;
+      k.strut(...p(j), Math.sin(t) * Math.cos(a) * r, 0.02 + Math.sin(a) * r, Math.cos(t) * Math.cos(a) * r, 0.016, 0x9be4ff);
+    }
+  },
+  decoy: (_, k) => {
+    crater(k);
+    for (const t of [0, 2.1, 4.2]) k.strut(Math.sin(t) * 0.26, 0.02, Math.cos(t) * 0.26, 0, 0.44, 0, 0.035, C.steel);
+    k.box(0, 0.2, 0, 0.16, 0.14, 0.16, C.dark);
+    k.ball(0, 0.56, 0, 0.13, [C.red, C.red, C.orange, C.yellow, C.yellow, C.yellow]);
+    for (const [r, y] of [[0.24, 0.52], [0.34, 0.6]]) k.round(0, y, 0, [[r, 0], [r + 0.022, 0.012], [r, 0.024], [r - 0.012, 0.012], [r, 0]], 0xff8a5c, 24);
+  },
+  scouts: (_, k) => { crater(k); k.rover(-0.12, 0.03, 0.1, 0.6, C.orange); k.rover(0.2, 0.03, -0.08, 0.6, C.blue); flag(k, -0.2, -0.2, 0.58, C.orange); },
+  homestead: (_, k) => {
+    crater(k);
+    const tent = (u: number, f: number, r: number, a: number, b: number) => {
+      for (let i = 0; i < 4; i++) k.round(u, 0.02 + i * 0.045, f, [[r, 0], [r, 0.045]], i % 2 ? b : a, 12);
+      k.round(u, 0.2, f, [[r * 1.15, 0], [r * 0.75, r * 0.4], [r * 0.35, r * 0.85], [0, r * 1.3]], [a, b, a], 12);
+      k.box(u, 0.2 + r * 1.25, f, 0.014, 0.12, 0.014, C.steel); k.box(u + 0.045, 0.27 + r * 1.25, f, 0.08, 0.05, 0.012, C.yellow);
+    };
+    tent(-0.17, -0.1, 0.2, C.red, C.shell); tent(0.22, 0.02, 0.15, C.teal, C.shell);
+    k.box(-0.02, 0.02, 0.28, 0.26, 0.1, 0.1, C.soil, ); for (const u of [-0.1, -0.02, 0.06]) k.ball(u, 0.15, 0.28, 0.036, C.orange, 8);
+  },
+  frontier: (_, k) => { crater(k); k.round(-0.22, 0.01, 0.16, [[0.17, 0], [0.13, 0.06], [0.1, 0.02], [0, 0.02]], [C.grey, C.dark, C.padDark], 14); flag(k, 0, -0.06, 0.74, C.blue); k.rover(0.27, 0.03, 0.14, 0.5, C.shell); },
+  compact: (g) => moonTower(g, O, 2),
+  trade: (_, k) => {
+    crater(k);
+    k.round(0, 0.02, 0, [[0.2, 0], [0.17, 0.05], [0.04, 0.07], [0.03, 0.56], [0, 0.6]], [C.dark, C.steel, C.steel, C.foil], 14);
+    k.strut(-0.34, 0.46, 0, 0.34, 0.58, 0, 0.035, C.foil);
+    for (const [u, y] of [[-0.34, 0.22], [0.34, 0.34]] as const) {
+      for (const e of [-0.1, 0.1]) k.strut(u + e, y, 0, u, y + 0.24, 0, 0.01, C.steel);
+      k.round(u, y - 0.05, 0, [[0, 0], [0.1, 0.02], [0.14, 0.06], [0, 0.055]], [C.foil, C.yellow, C.foil], 14);
+    }
+    k.round(-0.34, 0.225, 0, [[0.07, 0], [0.07, 0.07], [0, 0.07]], C.yellow, 12); k.box(0.34, 0.345, 0, 0.1, 0.08, 0.1, C.teal);
+  },
+  war_economy: (g, k) => { moonIndustry(g, O, 2, 1); k.container(0.16, 0.022, 0.36, 0x6d7f5a, 'u', 0.34); },
+  fortress: (_, k) => {
+    k.round(0, 0, 0, [[0.5, 0], [0.48, 0.04], [0, 0.041]], [C.dark, C.pad], 8);
+    for (let i = 0; i < 8; i++) {
+      const a = ((i + 0.5) / 8) * Math.PI * 2, b = (i / 8) * Math.PI * 2;
+      k.g.boxM(k.mat(Math.sin(a) * 0.4, 0.04, Math.cos(a) * 0.4, a), 0.3, 0.2, 0.06, C.grey, C.shell);
+      k.g.boxM(k.mat(Math.sin(a) * 0.432, 0.11, Math.cos(a) * 0.432, a), 0.3, 0.035, 0.012, C.blue);
+      k.round(Math.sin(b) * 0.43, 0.03, Math.cos(b) * 0.43, [[0.06, 0], [0.055, 0.27], [0, 0.31]], [C.shell, C.orange], 8);
+    }
+    k.round(0, 0.04, 0, [[0.16, 0], [0.13, 0.28], [0.18, 0.3], [0.18, 0.37], [0, 0.45]], [C.shell, C.dark, C.window, C.blue], 12);
+  },
+  ice_export: (_, k) => { crater(k); k.container(-0.1, 0.022, -0.18, C.teal, 'u', 0.5); crystal(k, 0.2, 0.08, 0.12, 0.5, C.ice, 0xe9f8ff); crystal(k, 0.02, 0.2, 0.09, 0.32, 0x9fd3ea, C.ice); crystal(k, 0.33, -0.1, 0.08, 0.3, 0x9fd3ea, C.ice); },
+  ore_cartel: (_, k) => {
+    crater(k);
+    for (const f of [-0.12, 0.12]) k.box(0, 0.03, f, 0.9, 0.02, 0.025, C.steel);
+    for (const u of [-0.36, -0.12, 0.12, 0.36]) k.box(u, 0.022, 0, 0.06, 0.015, 0.36, C.soil);
+    for (const u of [-0.17, 0.17]) for (const f of [-0.14, 0.14]) k.box(u, 0.05, f, 0.1, 0.09, 0.03, C.black);
+    k.box(0, 0.1, 0, 0.5, 0.2, 0.3, C.orange, C.dark);
+    k.box(0, 0.19, 0, 0.53, 0.04, 0.33, C.steel);
+    for (const [u, f, r] of [[-0.14, 0.02, 0.12], [0.05, -0.05, 0.13], [0.16, 0.06, 0.1], [-0.02, 0.09, 0.09]] as const) k.ball(u, 0.31, f, r, [C.oreDark, C.oreDark, C.oreDark, C.ore, C.ore, 0xb98a6a], 6);
+  },
+  solar_grid: (_, k) => { crater(k); for (const [u, f] of [[-0.24, -0.16], [0.22, -0.16], [0, 0.18]]) { k.box(u, 0.02, f, 0.04, 0.2, 0.04, C.steel); k.solar(u, 0.22, f, 0.42, 0.28); } },
+  hydroponics: (g) => moonFarm(g, O, 2, 1),
+  decoder: (_, k) => { crater(k); crystal(k, -0.18, 0.06, 0.13, 0.56, C.violet, 0xc4b0ff); crystal(k, -0.34, 0.16, 0.07, 0.26, 0x7459c0, C.violet); k.dish(0.2, 0.02, 0, 0.24, 0.3, -0.5); k.box(0.2, 0.02, 0, 0.14, 0.12, 0.14, C.shell); },
+};
+
+/** Что снимать: все карты плюс кнопки зон, реактора и ледовой станции. */
+function recipe(id: string): THREE.BufferGeometry {
+  if (id === 'troops') return roverApc(0);
+  const g = new GeoBuilder();
+  const scene = SCENES[id];
+  if (scene) scene(g, moonKit(g, O, 0, 0, 0)); else moonBuilding(g, id, O, 1, 0, 0);
+  return g.build();
+}
+
+let started = false;
+export function shootCardArt() {
+  if (started) return;
+  started = true;
+  const ids = ['zoneR', 'zoneC', 'zoneI', 'zoneA', 'plant', 'pump', ...CARDS.map((c) => c.id)];
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setSize(W, H, false);
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 40);
+  const sun = new THREE.DirectionalLight(0xfff0da, 3.2);
+  sun.position.set(0.3, 1.5, 1.6);
+  scene.add(new THREE.HemisphereLight(0xdfe9ff, 0xb9b2ac, 1.9), sun);
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const out: Record<string, string> = {}, p = new THREE.Vector3();
+  const shoot = (id: string) => {
+    const mesh = new THREE.Mesh(recipe(id), material);
+    scene.add(mesh);
+    camera.position.set(8, 8, 11);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    // Кадр точно по модели: границы считаются по вершинам в осях камеры
+    const box = new THREE.Box3(), pos = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) box.expandByPoint(p.fromBufferAttribute(pos as THREE.BufferAttribute, i).applyMatrix4(camera.matrixWorldInverse));
+    const hy = Math.max((box.max.x - box.min.x) * H / W, box.max.y - box.min.y) / 2 * 1.04, hx = hy * W / H;
+    const x = (box.max.x + box.min.x) / 2, y = (box.max.y + box.min.y) / 2;
+    Object.assign(camera, { left: x - hx, right: x + hx, top: y + hy, bottom: y - hy });
+    camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+    out[id] = renderer.domElement.toDataURL('image/png');
+    scene.remove(mesh);
+    mesh.geometry.dispose();
+  };
+  const next = () => {
+    const id = ids.shift();
+    if (id) { shoot(id); requestAnimationFrame(next); return; }
+    cardArt.value = out;
+    material.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+  };
+  requestAnimationFrame(next);
+}

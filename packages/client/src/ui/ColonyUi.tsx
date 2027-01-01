@@ -5,7 +5,7 @@ import { landAt } from '@avi/sim';
 import { iconInner } from './icons';
 import { advice, type AdviceGo } from './advice';
 import type { ColonyCommand } from '@avi/sim';
-import { card as tileCard, drawer, flash, flightLeft, hud, selectedSquad, tool } from './store';
+import { card as tileCard, cardArt, drawer, flash, flightLeft, hud, selectedSquad, tool } from './store';
 import type { CardView, ColonyView, SectorView } from './colonyView';
 
 export interface ColonyActions {
@@ -31,11 +31,17 @@ function Price({ c }: { c: CardView }) {
   return <span class={`cprice ${c.affordable ? '' : 'neg'}`}>{c.money ? `${fmt(c.money)} ¢` : ''}{c.metal ? ` ⛏${c.metal}` : ''}</span>;
 }
 
+/** Снимок карты; пока не готов - значок. */
+function CardPic({ c, big }: { c: CardView; big?: boolean }) {
+  const src = cardArt.value[c.id];
+  return src ? <img class={`cart ${big ? 'big' : ''}`} src={src} alt="" draggable={false} /> : <span class={big ? 'cicon' : 'hicon'}>{c.icon}</span>;
+}
+
 function CardFace({ c }: { c: CardView }) {
   return (
     <>
       <span class="ckind">{KIND_NAME[c.kind]}{c.plus ? ' · улучшена' : ''}</span>
-      <span class="cicon">{c.icon}</span>
+      <CardPic c={c} big />
       <b>{c.name}{c.plus ? '+' : ''}</b>
       <span class="ctext">{c.text}</span>
       <Price c={c} />
@@ -288,7 +294,7 @@ export function ColonyHand({ actions }: { actions: ColonyActions }) {
         {v.hand.map((c) => (
           <button key={c.uid} class={`hcard ${c.kind} ${c.affordable ? '' : 'poor'} ${c.twin ? 'twin' : ''} ${tool.value === `c:${c.uid}` ? 'placing' : ''} ${opened.value === c.uid ? 'sel' : ''}`}
             onClick={() => { opened.value = opened.value === c.uid ? null : c.uid; }} title={c.text}>
-            <span>{c.icon}</span><b>{c.name}{c.plus ? '+' : ''}</b><Price c={c} />
+            <CardPic c={c} /><b>{c.name}{c.plus ? '+' : ''}</b><Price c={c} />
           </button>
         ))}
         {!v.hand.length && <span class="hand-empty">Рука пуста - карты прилетают с рейсами</span>}

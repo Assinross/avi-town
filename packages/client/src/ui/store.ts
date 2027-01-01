@@ -230,3 +230,6 @@ export function openCityPanel(panel: (typeof cityPanels)[number]) {
   card.value = null;
   panel.value = true;
 }
+
+/** Снимки карт и кнопок стройки (render/cardArt.ts): id карты или инструмента -> картинка. Пусто - рисуются значки. */
+export const cardArt = signal<Record<string, string>>({});

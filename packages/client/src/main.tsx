@@ -28,6 +28,7 @@ import { mountDevStats, recordFrame } from './ui/DevStats';
 import { SITE_ICON, SITE_NAME } from './render/wastelandView';
 import { colonyView } from './ui/colonyView';
 import { installIcons } from './ui/icons';
+import { shootCardArt } from './render/cardArt';
 import { sendSquad } from './ui/ColonyUi';
 import { coachSpot } from './ui/Coach';
 import { journalEvent } from './ui/journal';
@@ -181,6 +182,7 @@ if (startChoice?.newGame && !startNew) {
 // Игра всегда стартует на паузе: игрок сам решает, когда пустить время
 world.speed = 0;
 setMoonNames(!!world.colony);
+if (world.colony) shootCardArt();
 // Отладка ночи: ?hour=22 ставит видимое время суток на старте; сохранение не пишется (и на ?props, ?slice)
 const hourArg = params.get('hour') ?? (propsPage || slicePage ? '13' : null);
 const debugHourValue = hourArg === null || hourArg === '' ? NaN : Number(hourArg);
@@ -252,6 +254,7 @@ async function newGame() {
   history = new History();
   canUndo.value = false;
   setMoonNames(!!world.colony);
+  if (world.colony) shootCardArt();
   view.setWorld(world);
   view.cycle.reset();
   if (debugHour !== null) view.cycle.set(debugHour);
