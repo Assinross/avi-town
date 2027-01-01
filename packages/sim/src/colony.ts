@@ -266,6 +266,10 @@ export function newColony(seed: number, size = 64): World {
   const c = w.colony;
   addSquad(w, C.startSquad);
   c.draw = shuffle(w, C.startDeck.map((id) => ({ uid: c.nextUid++, id })));
+  // Первый груз - из карт, польза которых понятна сразу: они ложатся наверх колоды
+  for (const id of shuffle(w, [...C.firstOffer]).slice(0, C.offerSize)) {
+    c.draw.push(...c.draw.splice(c.draw.findIndex((x) => x.id === id), 1));
+  }
   w.money = C.startMoney;
   w.resources.metal = C.startMetal;
   // Горы между участками

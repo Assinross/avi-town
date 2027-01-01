@@ -2,7 +2,7 @@
 // что нажать. Пройденные уроки помнит браузер, выключается в настройках.
 import { signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { cityPanels, drawer, hud, selectedSquad } from './store';
+import { cityPanels, drawer, hud, selectedSquad, tool } from './store';
 import { LESSONS, type Lesson, type LessonCtx } from './lessons';
 
 const KEY = 'avi-town.coach';
@@ -33,12 +33,15 @@ export function Coach({ setSpeed, openMap }: { setSpeed: (n: number) => void; op
   const box = useRef<HTMLDivElement>(null);
   const ring = useRef<HTMLDivElement>(null);
 
-  const ctx: LessonCtx | null = h && v && !h.over ? { v, h, touch, selected: selectedSquad.value !== null } : null;
+  const ctx: LessonCtx | null = h && v && !h.over ? { v, h, touch, selected: selectedSquad.value !== null, zoning: tool.value.startsWith('zone') } : null;
   const fresh = (l: Lesson) => !saved.value.seen.includes(l.id);
   // Открытое окно или меню стройки урок не перебивает
   const busy = drawer.value !== null || cityPanels.some((p) => p.value);
   const current = LESSONS.find((l) => l.id === shown);
+  // Игрок взял инструмент - сначала урок о нём, прерванный вернётся следом
+  const tooled = ctx && !busy ? LESSONS.find((l) => l.id === 'zone' && fresh(l) && l.when(ctx)) : undefined;
   const lesson = !ctx || saved.value.off ? undefined
+    : tooled ? tooled
     // Урок с делом ждёт, пока оно возможно: прилетел груз или начался бой - покажем позже
     : current && fresh(current) && (!current.done || current.done(ctx) || current.when(ctx)) ? current
       : busy ? undefined : LESSONS.find((l) => fresh(l) && l.when(ctx));

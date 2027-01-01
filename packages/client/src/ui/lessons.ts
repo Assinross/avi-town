@@ -4,7 +4,7 @@ import { COLONY } from '@avi/data';
 import type { ColonyView } from './colonyView';
 import type { HudState } from './store';
 
-export interface LessonCtx { v: ColonyView; h: HudState; touch: boolean; selected: boolean }
+export interface LessonCtx { v: ColonyView; h: HudState; touch: boolean; selected: boolean; /** В руке разметка зоны. */ zoning: boolean }
 export interface LessonText {
   title: string;
   /** Что происходит. */
@@ -134,6 +134,15 @@ export const LESSONS: Lesson[] = [
     }),
   },
   // --- Первые шаги ---
+  {
+    id: 'zone', when: (c) => calm(c) && c.zoning, target: '.hint',
+    text: ({ touch }) => ({
+      title: 'Как разметить квартал',
+      what: 'Ты отмечаешь место, а дома построятся сами за несколько дней.',
+      now: [touch ? 'Веди пальцем по своей земле: получится прямоугольник' : 'Зажми левую кнопку на своей земле и тяни: получится прямоугольник', 'Голубое - будущие дома, жёлтое - улица, её проложат сами', 'Отпусти - и запусти время'],
+      later: `Ошибся - кнопка "Отмена" внизу. Убрать инструмент - ${touch ? 'крестик в этой строке' : 'правый щелчок'}.`,
+    }),
+  },
   {
     id: 'camera', when: calm,
     text: ({ touch }) => ({

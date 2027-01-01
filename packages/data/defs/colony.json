@@ -50,5 +50,6 @@
     "signal": { "data": 1 },
     "helium": { "money": 150 }
   },
+  "firstOffer": ["troops", "aa_avalanche", "grant", "scouts"],
   "startDeck": ["aa_avalanche", "aa_avalanche", "troops", "troops", "grant", "grant", "radar", "clinic", "school", "lab", "shield", "scouts", "frontier", "war_economy", "compact", "trade", "loan", "decoy"]
 }

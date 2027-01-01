@@ -323,7 +323,7 @@ export function ColonyOffer({ actions }: { actions: ColonyActions }) {
     <div class="offer-wrap">
       <div class="panel offer">
         <h2>📦 Рейс {v.flight} из {COLONY.flights}: {two ? 'возьми две карты' : v.offer.length < COLONY.offerSize ? 'возьми ещё одну карту' : 'возьми одну карту'}</h2>
-        {v.flight === 1 && <p>Цель - занять больше земли, чем пришельцы. Участки со звездой ★ идут за два. Ходить и бить можно только через проходы в горах. Каждый участок даёт бонус и добавляет в колоду свои карты. База уже стоит: дальше веди по подсказкам 💡 слева.</p>}
+        {v.flight === 1 && <p>Цель: набрать {COLONY.winScore} очков земли раньше пришельцев. Участок - очко, со звездой ★ - два.</p>}
         {v.report && v.report.flight === v.flight - 1 && v.report.lines.map((l) => <p class="news">{l}</p>)}
         <PlanLine v={v} actions={{ ...actions, focusSector: (i) => { offerHidden.value = true; actions.focusSector(i); } }} />
         <div class="offer-cards">
