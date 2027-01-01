@@ -190,6 +190,8 @@ const MIGRATIONS: Record<number, (w: Raw) => Raw> = { 2: migrate2to3, 3: migrate
     }
     return { ...w, colony: null };
   },
+  // Ночной бой в партии за планету.
+  26: (w: Raw) => ({ ...w, colony: w.colony ? { ...w.colony, battle: null, gloom: 0 } : null }),
   24: (w: Raw) => { for (const t of w.tiles) t.road = 0; return w; },
 };
 

@@ -10,6 +10,7 @@ import { fitLot, setLot, shrinkLot, usesLots } from './lots';
 import { landingTick, raidDay, raidTick } from './raid';
 import { bandDay, bandMood, bandTick } from './band';
 import { campaignDay } from './campaign';
+import { battleTick } from './night';
 import { colonyDay, colonyMods } from './colony';
 import { openingDay } from './opening';
 import { expireDisruptions, isDisrupted } from './invasion';
@@ -35,14 +36,14 @@ export const CAPACITY: Record<ZoneType, readonly number[]> = {
   I: [0, 8, 18, 34],
   A: [0, 3, 6, 9],
 };
-const POWER_USE: Record<ZoneType, readonly number[]> = { R: [0, 2, 4, 7], C: [0, 3, 5, 8], I: [0, 5, 9, 14], A: [0, 1, 2, 3] };
+export const POWER_USE: Record<ZoneType, readonly number[]> = { R: [0, 2, 4, 7], C: [0, 3, 5, 8], I: [0, 5, 9, 14], A: [0, 1, 2, 3] };
 const WATER_USE: Record<ZoneType, readonly number[]> = { R: [0, 2, 4, 7], C: [0, 2, 3, 5], I: [0, 3, 6, 9], A: [0, 3, 5, 7] };
 const BUILDING_POWER_USE = 12;
 const FOOD_PER_LEVEL: Record<string, number> = { soil: 8, wasteland: 4, rock: 2, contaminated: 0, water: 0 };
 /** Промзона - "грязное производство": на камнях и заражённой земле работает как шахта. */
 const METAL_PER_INDUSTRY_LEVEL: Record<string, number> = { rock: 2, contaminated: 1 };
 export const FOOD_STORAGE = 600;
-const ZONE_REACH = 2; // зоны растут не дальше 2 клеток от дороги
+export const ZONE_REACH = 2; // зоны растут не дальше 2 клеток от дороги
 /** Сколько дней строится зона до уровня 1..3. */
 export const ZONE_BUILD_DAYS = [0, 2, 3, 4] as const;
 /**
@@ -60,6 +61,10 @@ export const builtLevel = (t: Tile) => (t.build > 0 ? t.level - 1 : t.level);
 export function step(w: World, ticks: number): number {
   let days = 0;
   if (w.colony?.offer) return 0; // груз не разобран - время ждёт решения
+  if (w.colony?.battle) { // ночной бой: часы города стоят
+    for (let i = 0; i < ticks && w.colony.battle; i++) battleTick(w);
+    return 0;
+  }
   if (w.mission || w.over) return 0; // пока идёт бой или игра окончена, город стоит
   for (let i = 0; i < ticks; i++) {
     w.tick++;
@@ -72,7 +77,7 @@ export function step(w: World, ticks: number): number {
       if (w.fight) fightTick(w);
     }
     // Конец кампании или тактический бой останавливает дальнейшие тики кадра.
-    if (w.mission || w.over || w.colony?.offer) return days;
+    if (w.mission || w.over || w.colony?.offer || w.colony?.battle) return days;
     if (w.tick % TICKS_PER_DAY === 0) {
       simulateDay(w);
       days++;

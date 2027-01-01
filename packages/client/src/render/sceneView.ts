@@ -11,6 +11,7 @@ import { DayCycle, skyAt } from './dayCycle';
 import { FogView } from './fogView';
 import { ToxicHaze } from './toxicHaze';
 import { NightLights } from './nightLights';
+import { BattleView } from './battleView';
 import { Pedestrians, type Blast } from './pedestrians';
 import { YardLife } from './yardLife';
 import { Construction } from './construction';
@@ -95,6 +96,8 @@ export class SceneView {
   private wasteland: WastelandView;
   private band: BandView;
   private sectors = new SectorView();
+  private battle = new BattleView();
+  private battleNight = 0;
   /** Прототип рисованной графики 009: null - обычная 3D-графика. */
   private sprites: SpriteLayer | null = SPRITES ? new SpriteLayer() : null;
   private spriteTint = new THREE.Color();
@@ -218,6 +221,8 @@ export class SceneView {
     this.band = new BandView(labelLayer);
     this.scene.add(this.band.group);
     this.scene.add(this.sectors.group);
+    this.scene.add(this.battle.group);
+    this.nightLights.blackout = this.battle.darkCells;
     this.setSky();
     // Броневик едет с мигалкой: машины на его клетках останавливаются
     this.traffic.onConvoy = (cell) => this.wasteland.convoyCells(this.world).includes(cell) || this.recovery.occupiesRoad(cell);
@@ -397,10 +402,13 @@ export class SceneView {
     const mission = this.world.mission;
     this.night += ((mission ? 1 : 0) - this.night) * Math.min(1, dt * 1.5);
     // Светофоры и видимые сутки идут вместе с игровым временем: на паузе и в бою стоят
-    const speed = this.world.over || mission ? 0 : SPEED_FACTOR[this.world.speed];
+    const siege = this.world.colony?.battle;
+    this.battleNight += ((siege ? 1 : 0) - this.battleNight) * Math.min(1, dt * 2);
+    const speed = this.world.over || mission || siege ? 0 : SPEED_FACTOR[this.world.speed];
     this.cycle.advance(dt, speed);
-    const hour = this.cycle.hour;
-    const [cityNight, sunset] = skyAt(hour);
+    const hour = siege ? BattleView.HOUR : this.cycle.hour;
+    const [skyNight, sunset] = skyAt(this.cycle.hour);
+    const cityNight = Math.max(skyNight, this.battleNight);
     // Ночь боя перекрывает ночь города; закат - тёплым светом, как сумерки налёта
     const dark = 1 - (1 - this.night) * (1 - cityNight * CITY_NIGHT);
     const dusk = Math.max(m, sunset * 0.35);
@@ -435,6 +443,9 @@ export class SceneView {
     this.construction.update(this.world, dt, this.focus);
     // В бою огни улицы собираются вокруг места боя; клетки боя мельче клеток города в CELLS раз
     const focus = mission ? { x: (mission.ox + mission.w / 2) / CELLS, z: (mission.oy + mission.h / 2) / CELLS } : undefined;
+    this.nightLights.mapSize = this.world.size;
+    this.battle.update(this.world, this.time, dt);
+    this.sectors.group.visible = !siege;
     this.nightLights.update(hour, dark, camera, dt, focus);
     // Прожектор ПВО: ночью ходит по небу, при налёте доворачивается к тарелке
     this.searchlight.update(this.time, this.world.raid ? this.raidView.target : null, dark);

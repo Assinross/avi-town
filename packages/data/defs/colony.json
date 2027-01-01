@@ -9,6 +9,7 @@
   "startData": 1,
   "taxPct": 280,
   "buildPct": 40,
+  "battle": { "seconds": 40, "firstAim": 4, "aimEvery": 6, "lead": 3.5, "roadSpeed": 8, "maxBonus": 5, "blockCells": 20, "incomeDays": 2, "gloom": 10, "gloomFade": 2 },
   "handLimit": 5,
   "policyLimit": 3,
   "offerSize": 3,

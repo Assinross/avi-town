@@ -131,6 +131,10 @@ export class NightLights {
   private q = new THREE.Quaternion();
   private look = new THREE.Vector3();
 
+  /** Клетки погашенных кварталов в ночном бою и ширина карты. */
+  blackout: Set<number> | null = null;
+  mapSize = 64;
+
   constructor(private scene: THREE.Scene, private quality: QualityProfile) {
     const glow = glowTexture();
     this.coreMat = new THREE.MeshBasicMaterial({ map: softRectTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
@@ -303,7 +307,8 @@ export class NightLights {
     for (const e of this.all) {
       // Огонь и маячки живут своим ритмом - их ведёт breathe
       if (e.a.kind === 'fire' || e.a.kind === 'beacon') continue;
-      const b = e.a.kind === 'lamp' ? gate : gate * lightLevel(e.a.kind, e.a.seed, hour, e.a.level);
+      const off = this.blackout?.has(Math.floor(e.a.z) * this.mapSize + Math.floor(e.a.x));
+      const b = off ? 0 : e.a.kind === 'lamp' ? gate : gate * lightLevel(e.a.kind, e.a.seed, hour, e.a.level);
       if (Math.abs(b - e.target) < 0.004) continue;
       e.target = b;
       this.moving.add(e);

@@ -1,6 +1,7 @@
 // Снимок партии для интерфейса: все числа, по которым игрок принимает решения, считает симуляция.
 import { CARD_BY_ID, COLONY, type CardDef, type SectorKind } from '@avi/data';
 import {
+  BATTLE_TICKS, battleBonus, battleCharge, battleCost, type Battle,
   cardCost, cardText, claimCost, colonyMods, countSectors, daysToFlight, garrison, idleDefense, landUpkeep, mergeTwin, mobilizeCost,
   reachable, sectorCode, sectorDefense, type AlienPlan, type ColonyCard, type ColonyReport, type ColonyState, type SectorOwner, type World,
 } from '@avi/sim';
@@ -20,6 +21,11 @@ export interface ColonyView {
   claimCost: number; mobilizeCost: number; mobilized: number;
   /** Доход земли и законов и её содержание, ¢ в день. */
   landIncome: number; landUpkeep: number;
+  canMobilize: boolean;
+  battle: {
+    phase: Battle['phase']; code: string; left: number; power: number; defense: number; exact: number;
+    money: number; gloom: number; dark: number; blocks: number; aim: 'dome' | 'safe' | 'lit' | null;
+  } | null;
   report: ColonyReport | null; ending: string | null; tally: ColonyState['tally'];
 }
 
@@ -30,6 +36,18 @@ function cardView(w: World, card: ColonyCard): CardView {
     uid: card.uid, id: card.id, plus: !!card.plus, name: def.name, icon: def.icon, kind: def.kind, text: cardText(card),
     twin: !!mergeTwin(w.colony!, card),
     ...cost, affordable: cost.money <= w.money && cost.metal <= w.resources.metal,
+  };
+}
+
+function battleView(w: World): ColonyView['battle'] {
+  const c = w.colony!, b = c.battle;
+  if (!b || !c.plan) return null;
+  const { total } = sectorDefense(w, b.target);
+  return {
+    phase: b.phase, code: sectorCode(w, b.target), left: Math.ceil((BATTLE_TICKS - b.t) / 20), power: c.plan.power,
+    defense: total, exact: total - battleBonus(b) + battleCharge(b), ...battleCost(w, b),
+    dark: b.blocks.filter((x) => x.dark).length, blocks: b.blocks.length,
+    aim: !b.aim ? null : b.aim.block < 0 ? 'dome' : b.blocks[b.aim.block].dark ? 'safe' : 'lit',
   };
 }
 
@@ -53,6 +71,7 @@ export function colonyView(w: World): ColonyView | null {
     deck: { draw: c.draw.length, discard: c.discard.length },
     claimCost: claimCost(w), mobilizeCost: mobilizeCost(c), mobilized: c.mobilized,
     landIncome: colonyMods(w).money, landUpkeep: landUpkeep(c),
+    canMobilize: c.plan?.kind === 'strike' && c.mobilized < COLONY.mobilize.max, battle: battleView(w),
     report: c.report, ending: c.ending, tally: { ...c.tally },
   };
 }

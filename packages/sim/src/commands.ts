@@ -233,6 +233,8 @@ export function checkResearch(w: World, techId: string): CommandResult {
 
 export function applyCommand(w: World, cmd: Command, history?: History): CommandResult {
   if (w.over) return { ok: false, reason: 'game_over' };
+  // Ночью не строят: план улиц и кварталов на время боя неизменен
+  if (w.colony?.battle && ['buildRoad', 'zone', 'bulldoze', 'placeBuilding'].includes(cmd.type)) return { ok: false, reason: 'in_battle' };
   switch (cmd.type) {
     case 'placeBusStop': case 'removeBusStop': case 'buyBusStop': case 'buyBus': case 'upgradeBus': case 'expandBusStops': case 'setBusRoute': {
       const res = transitCommand(w, cmd);
@@ -240,7 +242,8 @@ export function applyCommand(w: World, cmd: Command, history?: History): Command
       return res;
     }
     case 'takeCard': case 'scrapCard': case 'skipOffer': case 'rerollOffer': case 'playCard': case 'discardCard':
-    case 'dropPolicy': case 'upgradeCard': case 'mergeCard': case 'claimSector': case 'assaultSector': case 'mobilize': {
+    case 'dropPolicy': case 'upgradeCard': case 'mergeCard': case 'claimSector': case 'assaultSector': case 'mobilize':
+    case 'battleStart': case 'battleAuto': case 'battleToggle': {
       const res = colonyCommand(w, cmd, (def) => {
         if (cmd.type !== 'playCard' || cmd.x === undefined || cmd.y === undefined) return { ok: false, reason: 'nothing' };
         const check = checkBuilding(w, def.building!, cmd.x, cmd.y, true);

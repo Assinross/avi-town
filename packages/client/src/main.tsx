@@ -29,7 +29,7 @@ import { SITE_ICON, SITE_NAME } from './render/wastelandView';
 import { colonyView } from './ui/colonyView';
 import { journalEvent } from './ui/journal';
 import { playBattleCue, playBattleEffects } from './ui/battleAudio';
-import { bunkerOpen, canUndo, card, closeCityPanels, clock, commandOpen, combat, drawer, flash, hoverInfo, hud, overlay, raiseAlert, researchOpen, scoutCount, selectedUnit, squadOpen, statsOpen, tool, type CitySummary, type CombatUnit, type TileCard, type Tool } from './ui/store';
+import { bunkerOpen, canUndo, card, closeCityPanels, clock, commandOpen, combat, drawer, flash, flightLeft, hoverInfo, hud, overlay, raiseAlert, researchOpen, scoutCount, selectedUnit, squadOpen, statsOpen, tool, type CitySummary, type CombatUnit, type TileCard, type Tool } from './ui/store';
 
 const SAVE_KEY = 'avi-town.save';
 const saveKey = (mode: GameMode) => mode === 'ufo' ? SAVE_KEY : `${SAVE_KEY}.${mode}`;
@@ -73,6 +73,7 @@ const REASONS: Record<ReasonCode, string> = {
   no_strike: 'Сейчас нечему помешать: подходящий ход пришельцев не объявлен',
   mobilize_max: 'Мобилизация на пределе',
   offer_open: 'Сначала разбери груз',
+  in_battle: 'Идёт ночной бой',
 };
 const TERRAIN: Record<string, string> = {
   wasteland: 'Пустошь', soil: 'Плодородная земля', contaminated: 'Заражённая земля', water: 'Вода', rock: 'Камни',
@@ -607,6 +608,7 @@ function run(cmd: Command, silent = false) {
 }
 
 function undo() {
+  if (world.colony?.battle) return;
   if (history.undo(world)) flash('Действие отменено');
   canUndo.value = history.canUndo;
 }
@@ -707,6 +709,43 @@ function finishRoad(c: Cell | null) {
 const BULLDOZE_FREE = new Set(['none', 'crash']);
 const LUNAR_NAME: Partial<Record<string, string>> = { wasteland: 'Реголит', soil: 'Богатый грунт', water: 'Лёд', contaminated: 'Земля пришельцев' };
 const terrainName = (terrain: keyof typeof TERRAIN) => world.colony ? LUNAR_NAME[terrain] ?? TERRAIN[terrain] : world.civic && terrain === 'wasteland' ? 'Луг' : TERRAIN[terrain];
+
+/** Щелчок указателем: в ночном бою гасит и зажигает квартал, иначе открывает карточку клетки. */
+function inspectAt(c: Cell) {
+  const b = world.colony?.battle;
+  if (!b) { card.value = describe(c); return; }
+  // Дом выше своей клетки, поэтому берём и ближайший квартал в клетке от точки
+  const idx = (dx: number, dy: number) => (c.y + dy) * world.size + c.x + dx;
+  for (const [dx, dy] of [[0, 0], [1, 1], [1, 0], [0, 1], [-1, 0], [0, -1]]) {
+    const block = b.blocks.findIndex((x) => x.cells.includes(idx(dx, dy)));
+    if (block >= 0) { run({ type: 'battleToggle', block }, true); return; }
+  }
+}
+
+/** Камера боя: в кадре и цель удара, и кварталы, которые её питают. */
+let beforeBattle: { x: number; z: number; zoom: number } | null = null;
+function watchBattle() {
+  const b = world.colony?.battle;
+  if (!b) {
+    if (beforeBattle) { rig.target.set(beforeBattle.x, 0, beforeBattle.z); rig.zoomTo(beforeBattle.zoom); }
+    beforeBattle = null;
+    return;
+  }
+  if (beforeBattle) return;
+  beforeBattle = { x: rig.target.x, z: rig.target.z, zoom: rig.zoom };
+  tool.value = 'inspect';
+  drawer.value = null;
+  card.value = null;
+  closeCityPanels();
+  view.setPreview([]);
+  const at = sectorCenter(world, b.target), cells = b.blocks.flatMap((x) => x.cells);
+  const xs = [at.x - 6, at.x + 6, ...cells.map((i) => i % world.size)], ys = [at.y - 6, at.y + 6, ...cells.map((i) => Math.floor(i / world.size))];
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  rig.target.set((x0 + x1) / 2, 0, (y0 + y1) / 2);
+  // На узком экране по ширине видно меньше, чем по высоте
+  const narrow = Math.min(1, (window.innerWidth / window.innerHeight) * 1.1);
+  rig.zoomTo(Math.min(1.8, Math.max(0.45, (27 * narrow) / Math.max(x1 - x0, y1 - y0))));
+}
 
 function describe(c: Cell): TileCard {
   if (!world.explored[c.y * world.size + c.x]) {
@@ -896,7 +935,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!c) return;
   const t = tool.value;
   if (t === 'inspect') {
-    card.value = describe(c);
+    inspectAt(c);
   } else if (t === 'busStop') {
     run({ type: 'placeBusStop', ...c });
   } else if (t === 'expedition') {
@@ -991,7 +1030,7 @@ attachGestures(canvas, {
     const c = cellAt(x, y);
     if (!c) return;
     const t = tool.value;
-    if (t === 'inspect') card.value = describe(c);
+    if (t === 'inspect') inspectAt(c);
     else if (t === 'busStop') run({ type: 'placeBusStop', ...c });
     else if (t === 'expedition') sendExpedition(c);
     else if (roadKind(t)) {
@@ -1265,7 +1304,8 @@ function frame(now: number) {
   const dt = Math.min(drawAcc, 0.1);
   drawAcc = 0;
   const frameStart = performance.now();
-  tickAcc += dt * TICK_HZ * SPEED_FACTOR[world.speed];
+  // Ночной бой идёт в своём темпе при любой скорости города, пауза останавливает и его
+  tickAcc += dt * TICK_HZ * (world.colony?.battle ? Math.min(1, world.speed) : SPEED_FACTOR[world.speed]);
   const ticks = Math.min(Math.floor(tickAcc), 400);
   tickAcc -= ticks;
   if (ticks > 0 && step(world, ticks) > 0 && world.civic) {
@@ -1309,6 +1349,7 @@ function frame(now: number) {
     if (hoverAt.y < m) rig.pan(0, panStep, h);
     else if (hoverAt.y > h - m) rig.pan(0, -panStep, h);
   }
+  watchBattle();
   rig.update(dt);
 
   // Эффекты будут очищены рендером; до этого озвучиваем только важный тип с ограничением частоты.
@@ -1317,6 +1358,13 @@ function frame(now: number) {
   // В шапке - время суток словом: смена дня и ночи только картинка, часы бы спорили с датой
   const time = PHASE_NAME[phaseAt(view.cycle.hour)];
   if (clock.value !== time) clock.value = time;
+  if (world.colony) {
+    const total = COLONY.daysPerFlight * TICKS_PER_DAY;
+    const passed = ((world.day - 1) % COLONY.daysPerFlight) * TICKS_PER_DAY + (world.tick % TICKS_PER_DAY);
+    // Шаг в 0.5%: полоса идёт плавно, а панель не перерисовывается каждый кадр
+    const left = world.colony.offer ? 0 : Math.round((1 - passed / total) * 200) / 200;
+    if (flightLeft.value !== left) flightLeft.value = left;
+  }
   // Бой начался (броневик доехал) - камера на место боя
   if (world.mission && !inMission) enterMission();
   inMission = !!world.mission;

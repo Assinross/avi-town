@@ -127,6 +127,8 @@ export const hud = signal<HudState | null>(null);
 export const commandOpen = signal(false);
 /** Время суток словом для шапки: рассвет, день, вечер, ночь. */
 export const clock = signal('рассвет');
+/** Сколько осталось до нового груза: 1 - рейс только ушёл, 0 - прилетел. */
+export const flightLeft = signal(1);
 export const hoverInfo = signal('');
 export const card = signal<TileCard | null>(null);
 export const canUndo = signal(false);

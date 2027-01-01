@@ -8,7 +8,7 @@ import type { Fx, World } from '@avi/sim';
 const UFO_SCALE: Record<string, number> = { smallScout: 0.7, scout: 0.95, fighter: 1.05, raider: 1.4, terrorShip: 1.9 };
 const ALTITUDE = 2.6;
 
-function makeSaucer(): THREE.Group {
+export function makeSaucer(): THREE.Group {
   const g = new THREE.Group();
   const hull = new THREE.MeshLambertMaterial({ color: 0x8d98a6 });
   const dark = new THREE.MeshLambertMaterial({ color: 0x4b5361 });
@@ -105,7 +105,7 @@ function makeSaucer(): THREE.Group {
 }
 
 /** Переключаем уже созданные детали, без выделений памяти во время анимации. */
-function showSaucerType(saucer: THREE.Group, id: string) {
+export function showSaucerType(saucer: THREE.Group, id: string) {
   if (saucer.userData.profile === id) return;
   const variants = saucer.userData.variants as Record<string, THREE.Group>;
   for (const [kind, model] of Object.entries(variants)) model.visible = kind === (variants[id] ? id : 'scout');

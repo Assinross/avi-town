@@ -4,6 +4,7 @@
 
 import { BUILDING_BY_ID, CARD_BY_ID, COLONY, type CardDef, type ColonyMods, type SectorKind } from '@avi/data';
 import { releaseLot } from './lots';
+import { battleBonus, battleCost, createBattle, toggleBlock, type Battle } from './night';
 import { nextInt } from './rng';
 import { createWorld, markChanged, tileAt, type World } from './world';
 
@@ -35,6 +36,10 @@ export interface ColonyState {
   mobilized: number;
   squad: number;
   data: number;
+  /** Ночной бой за цель удара; пока он идёт, город стоит. */
+  battle: Battle | null;
+  /** Память о тёмной ночи: минус к довольству, тает по дням. */
+  gloom: number;
   /** Ежедневный платёж по кредитам. */
   debtDay: number;
   report: ColonyReport | null;
@@ -55,7 +60,10 @@ export type ColonyCommand =
   | { type: 'mergeCard'; uid: number }
   | { type: 'claimSector'; sector: number }
   | { type: 'assaultSector'; sector: number }
-  | { type: 'mobilize' };
+  | { type: 'mobilize' }
+  | { type: 'battleStart' }
+  | { type: 'battleAuto' }
+  | { type: 'battleToggle'; block: number };
 
 /** Сколько участков в ряду. */
 /** Срок стройки: на Луне модули приходят готовыми, собирать быстрее. */
@@ -113,6 +121,7 @@ export function colonyMods(w: World): Totals {
   for (const s of c.sectors) if (s.owner === 'human') add(C.sectorMods[s.kind]);
   for (const p of c.policies) add(CARD_BY_ID[p.id].mod, p.plus);
   if (countSectors(c, 'human') <= 5) out.taxPct += out.compactPct;
+  out.happiness -= c.gloom;
   return out;
 }
 
@@ -164,6 +173,8 @@ export function sectorDefense(w: World, i: number): { total: number; parts: [str
   if (c.plan?.kind === 'strike' && c.plan.target === i) {
     if (c.shield) parts.push(['Купол', c.shield]);
     if (c.mobilized) parts.push(['Мобилизация', c.mobilized]);
+    const current = c.battle ? battleBonus(c.battle) : 0;
+    if (current) parts.push(['Ток кварталов', current]);
   }
   return { total: Math.max(0, parts.reduce((a, [, v]) => a + v, 0)), parts };
 }
@@ -224,7 +235,7 @@ export function newColony(seed: number, size = 64): World {
         : { kind: pool.pop()!, owner: 'none', hp: C.sectorHp });
   w.colony = {
     flight: 0, sectors, draw: [], discard: [], hand: [], policies: [], offer: null, nextUid: 1,
-    orders: 0, plan: null, shield: 0, mobilized: 0, squad: C.startSquad, data: C.startData, debtDay: 0,
+    orders: 0, plan: null, shield: 0, mobilized: 0, squad: C.startSquad, data: C.startData, debtDay: 0, battle: null, gloom: 0,
     report: null, ending: null, tally: { repelled: 0, lost: 0, stormed: 0, played: 0 },
   };
   const c = w.colony;
@@ -304,7 +315,7 @@ function cleanse(w: World, i: number) {
 }
 
 /** Снести дом или здание целиком, на его месте завал. */
-function ruin(w: World, idx: number) {
+export function ruin(w: World, idx: number) {
   const t = w.tiles[idx];
   if (t.def === 'bunker') return;
   const root = t.root;
@@ -434,10 +445,19 @@ function checkLand(w: World) {
   else if (theirs >= C.winSectors) finish(w, 'colonyLost', `Пришельцы держат ${theirs} участков из 16. Луна потеряна.`);
 }
 
-function startFlight(w: World) {
+export function startFlight(w: World) {
   const c = w.colony!;
   const lines: string[] = [];
+  const night = c.battle;
   resolvePlan(w, lines);
+  if (night) {
+    // Цена боя видна игроку по ходу; здесь она только списывается
+    const cost = battleCost(w, night);
+    w.money -= cost.money;
+    c.gloom += cost.gloom;
+    lines.push(`🌙 Ток кварталов дал +${battleBonus(night)} к защите. Темнота стоила ${cost.money} ¢ и ${cost.gloom} довольства. Попаданий: ${night.hits}, мимо: ${night.dodged}`);
+    c.battle = null;
+  }
   if (!w.over) checkLand(w);
   if (!w.over && c.flight >= C.flights) {
     const mine = countSectors(c, 'human'), theirs = countSectors(c, 'alien');
@@ -462,12 +482,17 @@ function startFlight(w: World) {
 export function colonyDay(w: World) {
   const c = w.colony;
   if (!c || w.over) return;
-  if ((w.day - 1) % C.daysPerFlight === 0) startFlight(w);
+  c.gloom = Math.max(0, c.gloom - C.battle.gloomFade);
+  if ((w.day - 1) % C.daysPerFlight !== 0) return;
+  // Удар по своей земле, где есть чем держаться, игрок встречает сам
+  if (c.plan?.kind === 'strike' && c.sectors[c.plan.target].owner === 'human') c.battle = createBattle(w, c.plan.target);
+  if (c.battle) w.revision++;
+  else startFlight(w);
 }
 
 // --- Команды ------------------------------------------------------------------------------------
 
-export type ColonyReason = 'no_orders' | 'not_adjacent' | 'hand_full' | 'policy_full' | 'weak_squad' | 'no_data' | 'no_strike' | 'mobilize_max' | 'offer_open';
+export type ColonyReason = 'no_orders' | 'not_adjacent' | 'hand_full' | 'policy_full' | 'weak_squad' | 'no_data' | 'no_strike' | 'mobilize_max' | 'offer_open' | 'in_battle';
 type Result = { ok: true; cost: number; count: number } | { ok: false; reason: ColonyReason | 'nothing' | 'no_money' | 'no_resources' | 'unknown' };
 const fail = (reason: Extract<Result, { ok: false }>['reason']): Result => ({ ok: false, reason });
 
@@ -484,7 +509,21 @@ export function colonyCommand(w: World, cmd: ColonyCommand, placeCard: (def: Car
   if (!c) return fail('unknown');
   const done = (cost = 0): Result => { w.revision++; return { ok: true, cost, count: 1 }; };
   const inHand = (uid: number) => c.hand.find((x) => x.uid === uid);
+  // В бою доступны сам бой, купол из руки и мобилизация
+  if (c.battle && !cmd.type.startsWith('battle') && cmd.type !== 'mobilize' && !(cmd.type === 'playCard' && CARD_BY_ID[inHand(cmd.uid)?.id ?? '']?.now?.shield)) return fail('in_battle');
   switch (cmd.type) {
+    case 'battleStart':
+      if (c.battle?.phase !== 'ready') return fail('nothing');
+      c.battle.phase = 'fight';
+      if (!w.speed) w.speed = 1;
+      return done();
+    case 'battleAuto':
+      if (c.battle?.phase !== 'ready') return fail('nothing');
+      c.battle = null;
+      startFlight(w);
+      return done();
+    case 'battleToggle':
+      return c.battle && toggleBlock(c.battle, cmd.block) ? done() : fail('nothing');
     case 'takeCard':
     case 'scrapCard': {
       const card = c.offer?.find((x) => x.uid === cmd.uid);

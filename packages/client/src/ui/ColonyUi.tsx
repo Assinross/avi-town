@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import { CARD_BY_ID, COLONY } from '@avi/data';
 import type { ColonyCommand } from '@avi/sim';
-import { card as tileCard, drawer, hud, tool } from './store';
+import { card as tileCard, drawer, flightLeft, hud, tool } from './store';
 import type { CardView, ColonyView, SectorView } from './colonyView';
 
 export interface ColonyActions {
@@ -35,6 +35,18 @@ function CardFace({ c }: { c: CardView }) {
       <span class="ctext">{c.text}</span>
       <Price c={c} />
     </>
+  );
+}
+
+/** Отсчёт до груза: челнок летит к порту, полоса тает. */
+function FlightBar({ v }: { v: ColonyView }) {
+  const left = flightLeft.value;
+  if (v.flight >= COLONY.flights) return <div class="flight-text">🏁 Финал через {v.days} дн.</div>;
+  return (
+    <div class={`flight ${left < 0.2 ? 'soon' : ''}`} title={`Новый груз через ${v.days} дн.`}>
+      <div class="flight-track"><span style={{ width: `${left * 100}%` }} /><i style={{ left: `${left * 100}%` }}>🚀</i></div>
+      <div class="flight-text"><span>📦 Новый груз</span><b>{v.offer ? 'прилетел' : `${v.days} дн.`}</b></div>
+    </div>
   );
 }
 
@@ -100,11 +112,12 @@ export function ColonyPanel({ actions }: { actions: ColonyActions }) {
         <span title="Сила отряда: нужна не меньше гарнизона для штурма">🪖 {v.squad}</span>
         <span title={`Данные: ${COLONY.upgradeData} - улучшить карту в руке, ${COLONY.rerollData} - новый набор груза`}>🧬 {v.data}</span>
       </div>
+      <FlightBar v={v} />
       <PlanLine v={v} actions={actions} />
       {!folded.value && <>
       <div class="sgrid">
         {v.sectors.map((s) => (
-          <button key={s.index} class={`scell ${s.owner} ${picked.value === s.index ? 'sel' : ''} ${v.plan?.target === s.index ? `aim ${v.plan.kind}` : ''} ${s.owner === 'human' && s.hp < s.maxHp ? 'hurt' : ''}`}
+          <button key={s.index} class={`scell ${s.owner} ${v.orders && s.owner !== 'human' && s.reachable ? 'can' : ''} ${picked.value === s.index ? 'sel' : ''} ${v.plan?.target === s.index ? `aim ${v.plan.kind}` : ''} ${s.owner === 'human' && s.hp < s.maxHp ? 'hurt' : ''}`}
             title={`${s.code}: ${COLONY.sectors[s.kind].name}. ${COLONY.sectors[s.kind].bonus}`}
             onClick={() => { picked.value = picked.value === s.index ? null : s.index; actions.focusSector(s.index); }}>
             <span>{COLONY.sectors[s.kind].icon}</span>
@@ -113,7 +126,7 @@ export function ColonyPanel({ actions }: { actions: ColonyActions }) {
         ))}
       </div>
       {sel ? <SectorInfo s={sel} v={v} actions={actions} />
-        : <span class={v.orders ? 'order-left' : 'muted'}>{v.orders ? `Приказов: ${v.orders}. Выбери участок: занять или штурмовать` : `Приказ отдан. Новый рейс через ${v.days} дн.`}</span>}
+        : <span class={v.orders ? 'order-left' : 'muted'}>{v.orders ? `Приказов: ${v.orders}. Нажми участок с пунктиром, он граничит с твоим: свободный можно занять, зелёный - взять штурмом` : `Приказ отдан. Новый рейс через ${v.days} дн.`}</span>}
       <span class="muted">Земля: +{fmt(v.landIncome)} ¢ в день, содержание {fmt(v.landUpkeep)} ¢</span>
       </>}
       {folded.value && v.orders > 0 && <button onClick={() => (folded.value = false)}>🚩 Отдать приказ рейса</button>}

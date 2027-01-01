@@ -1,6 +1,7 @@
 import { BUILDINGS, COLONY, ECONOMY, SQUAD, TACTICS, TECHS, t, techDesc, techName, UFO_BY_ID, WASTELAND, type BuildingDef, type Cost } from '@avi/data';
 import { buildDaysOf, DAYS_PER_WEEK, INVASION_LABELS, PRICES, ZONE_BUILD_DAYS, type MilitaryDoctrine, type MilitaryRecipe, type SoldierKit, type SoldierRole, type SquadStance } from '@avi/sim';
 import { TransitPanel } from './TransitPanel';
+import { BattleHud } from './BattleUi';
 import { ColonyHand, ColonyOffer, ColonyOver, ColonyPanel, type ColonyActions } from './ColonyUi';
 import { MilitaryPanel } from './MilitaryPanel';
 import { CommandCenter, openCommandCenter } from './CommandCenter';
@@ -1105,7 +1106,12 @@ const topbarBottom = signal(72);
     if (el.isConnected) topbarBottom.value = el.getBoundingClientRect().bottom;
   };
   measure();
-  new ResizeObserver(measure).observe(el);
+  const seen = new ResizeObserver(() => {
+    measure();
+    // После боя панель создаётся заново - следим уже за новой
+    if (!el.isConnected) { seen.disconnect(); watchTopbar(); }
+  });
+  seen.observe(el);
 })();
 
 /** Окна занимают только пространство между шапкой и панелью строительства. */
@@ -1117,7 +1123,12 @@ const toolbarHeight = signal(110);
     if (el.isConnected) toolbarHeight.value = el.getBoundingClientRect().height;
   };
   measure();
-  new ResizeObserver(measure).observe(el);
+  const seen = new ResizeObserver(() => {
+    measure();
+    // После боя панель создаётся заново - следим уже за новой
+    if (!el.isConnected) { seen.disconnect(); watchToolbar(); }
+  });
+  seen.observe(el);
 })();
 
 function Notes() {
@@ -1149,6 +1160,7 @@ function HudBody({ actions }: { actions: HudActions }) {
       </>
     );
   }
+  if (hud.value?.colony?.battle) return <><BattleHud colony={actions.colony} setSpeed={actions.setSpeed} /><Notes /></>;
   const cityPanelOpen = cityPanels.some((panel) => panel.value);
   return (
     <>
