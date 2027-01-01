@@ -5,9 +5,11 @@
 import * as THREE from 'three';
 import { CARDS, EVENTS } from '@avi/data';
 import { GeoBuilder } from './builder';
+import { brickHouse, cottageHouse, shopHouse, twoStoreyHouse } from './buildings';
 import type { Frame } from './buildings/parts';
+import { roundTree } from './streets';
 import { moonBuilding } from './cityMesh';
-import { alienSpire, moonCrater, moonFarm, moonHome, moonIndustry, moonShop, moonTower } from './moon';
+import { alienGrowth, alienSpire, moonCrater, moonFarm, moonHome, moonIndustry, moonPeak, moonShop, moonTower } from './moon';
 import { C, moonKit, type MoonKit } from './moon/kit';
 import { roverApc } from './moon/squad';
 import { cardArt } from '../ui/store';
@@ -140,46 +142,89 @@ function recipe(id: string): THREE.BufferGeometry {
   return g.build();
 }
 
+/** Маленькая фотостудия: свой WebGL, свет сверху и спереди, кадр точно по модели. */
+function studio(w: number, h: number) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setSize(w, h, false);
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
+  const sun = new THREE.DirectionalLight(0xfff0da, 3.2);
+  sun.position.set(0.3, 1.5, 1.6);
+  scene.add(new THREE.HemisphereLight(0xdfe9ff, 0xb9b2ac, 1.9), sun);
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true }), p = new THREE.Vector3();
+  camera.position.set(16, 16, 22);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  return {
+    shoot(geometry: THREE.BufferGeometry): string {
+      const mesh = new THREE.Mesh(geometry, material);
+      scene.add(mesh);
+      // Границы кадра - по вершинам в осях камеры
+      const box = new THREE.Box3(), pos = geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) box.expandByPoint(p.fromBufferAttribute(pos, i).applyMatrix4(camera.matrixWorldInverse));
+      const hy = Math.max((box.max.x - box.min.x) * h / w, box.max.y - box.min.y) / 2 * 1.04, hx = hy * w / h;
+      const x = (box.max.x + box.min.x) / 2, y = (box.max.y + box.min.y) / 2;
+      Object.assign(camera, { left: x - hx, right: x + hx, top: y + hy, bottom: y - hy });
+      camera.updateProjectionMatrix();
+      renderer.render(scene, camera);
+      scene.remove(mesh);
+      geometry.dispose();
+      return renderer.domElement.toDataURL('image/png');
+    },
+    close() {
+      material.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
+  };
+}
+
 let started = false;
 export function shootCardArt() {
   if (started) return;
   started = true;
   const ids = ['zoneR', 'zoneC', 'zoneI', 'zoneA', 'plant', 'pump', ...new Set([...CARDS.map((c) => c.id), ...EVENTS.map((e) => e.art)])];
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  renderer.setSize(W, H, false);
-  renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.15;
-  const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 40);
-  const sun = new THREE.DirectionalLight(0xfff0da, 3.2);
-  sun.position.set(0.3, 1.5, 1.6);
-  scene.add(new THREE.HemisphereLight(0xdfe9ff, 0xb9b2ac, 1.9), sun);
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const out: Record<string, string> = {}, p = new THREE.Vector3();
-  const shoot = (id: string) => {
-    const mesh = new THREE.Mesh(recipe(id), material);
-    scene.add(mesh);
-    camera.position.set(8, 8, 11);
-    camera.lookAt(0, 0, 0);
-    camera.updateMatrixWorld();
-    // Кадр точно по модели: границы считаются по вершинам в осях камеры
-    const box = new THREE.Box3(), pos = mesh.geometry.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) box.expandByPoint(p.fromBufferAttribute(pos as THREE.BufferAttribute, i).applyMatrix4(camera.matrixWorldInverse));
-    const hy = Math.max((box.max.x - box.min.x) * H / W, box.max.y - box.min.y) / 2 * 1.04, hx = hy * W / H;
-    const x = (box.max.x + box.min.x) / 2, y = (box.max.y + box.min.y) / 2;
-    Object.assign(camera, { left: x - hx, right: x + hx, top: y + hy, bottom: y - hy });
-    camera.updateProjectionMatrix();
-    renderer.render(scene, camera);
-    out[id] = renderer.domElement.toDataURL('image/png');
-    scene.remove(mesh);
-    mesh.geometry.dispose();
-  };
+  const room = studio(W, H), out: Record<string, string> = {};
   const next = () => {
     const id = ids.shift();
-    if (id) { shoot(id); requestAnimationFrame(next); return; }
-    cardArt.value = out;
-    material.dispose();
-    renderer.dispose();
-    renderer.forceContextLoss();
+    if (id) { out[id] = room.shoot(recipe(id)); requestAnimationFrame(next); return; }
+    cardArt.value = { ...cardArt.value, ...out };
+    room.close();
   };
   requestAnimationFrame(next);
+}
+
+const shift = (u0: number, f0: number): Frame => ({ at: (u, f) => [u0 + u, f0 + f], rot: 0 });
+
+/** Картинки стартового экрана: база на Луне рядом с землёй пришельцев и мирный посёлок. */
+export function shootModeArt() {
+  if (cardArt.value.mode_colony) return;
+  const moon = new GeoBuilder();
+  moon.box(0, -0.25, 0, 7, 0.25, 3.6, 0x8d8a8c, 0, 0xb3b0ac);
+  moon.box(2.6, -0.24, 0, 1.84, 0.26, 3.62, 0x4a6634, 0, 0x6c8f3f);
+  moonBuilding(moon, 'bunker', shift(-0.7, -0.5), 1, -0.7, -0.5);
+  moonHome(moon, shift(-2.3, -1), 0);
+  moonHome(moon, shift(-2.4, 0.2), 5);
+  moonFarm(moon, shift(-2.2, 1.25), 1, 2);
+  moonShop(moon, shift(-1, 1.2), 0);
+  moonBuilding(moon, 'aa_avalanche', shift(0.9, 1), 1, 0.9, 1);
+  moonCrater(moon, 7, 0.95, -1.2);
+  moonCrater(moon, 12, 0.1, 1.35);
+  for (const [v, x, z] of [[3, 1.45, -1.35], [5, 1.55, -0.55], [9, 1.5, 1.5]]) moonPeak(moon, v, x, z, true);
+  alienSpire(moon, 2.6, -0.5, 3);
+  for (const [v, x, z] of [[0, 2.1, 0.9], [3, 2.9, 1.1], [6, 3.2, 0.5], [9, 3.1, -1.4], [12, 2.2, -1.4]]) alienGrowth(moon, v, x, z);
+  const town = new GeoBuilder();
+  town.box(0, -0.25, 0, 7, 0.25, 3.6, 0x7a5c40, 0, 0x8fae5c);
+  town.box(0, 0, 1, 7, 0.02, 0.62, 0x4a4d55);
+  for (let i = -6; i <= 6; i++) town.box(i * 0.52, 0.02, 1, 0.24, 0.004, 0.03, 0xf1e6c0);
+  cottageHouse(town, shift(-2.8, 0), 4, 0, 0, 0, 0.62, 0.52);
+  twoStoreyHouse(town, shift(-1.7, 0), 2, 0, 0, 0, 0.72, 0.58);
+  brickHouse(town, shift(-0.3, -0.1), 1, 0, 0, 0, 1.25, 0.8);
+  shopHouse(town, shift(1.2, 0.05), 3, 0, 0, 0, 0.95, 0.66, 2, 0xe6d3b4, 0x2f8f83);
+  twoStoreyHouse(town, shift(2.5, 0), 5, 0, 0, 0, 0.72, 0.58);
+  for (const [x, z, k] of [[-3.1, -1.2, 2.3], [-2.2, -1.3, 1.9], [-1.2, -1.2, 2.5], [0.7, -1.3, 2.2], [1.8, -1.2, 2.6], [3, -1.1, 2.1], [-2.2, 0.35, 1.5], [1.9, 0.35, 1.5], [3.2, 0.3, 1.6]]) roundTree(town, [x, z], 0, x * 7 + 30, k);
+  const room = studio(720, 400);
+  cardArt.value = { ...cardArt.value, mode_colony: room.shoot(moon.build()), mode_peaceful: room.shoot(town.build()) };
+  room.close();
 }

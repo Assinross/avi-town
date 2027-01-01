@@ -1,3 +1,5 @@
+import { shootModeArt } from '../render/cardArt';
+import { cardArt } from './store';
 import { render } from 'preact';
 import type { GameMode } from '@avi/sim';
 
@@ -10,6 +12,12 @@ export interface ModeChoice {
   mode: GameMode;
   /** true - начать с чистой карты, false - загрузить существующее сохранение. */
   newGame: boolean;
+}
+
+/** Снимок режима; место под него занято сразу, чтобы кнопки не прыгали. */
+function ModeArt({ mode }: { mode: GameMode }) {
+  const src = cardArt.value[`mode_${mode}`];
+  return <div class="mode-art">{src && <img src={src} alt="" draggable={false} />}</div>;
 }
 
 export function pickMode(hasSave: (mode: GameMode) => boolean, starting: boolean): Promise<ModeChoice | null> {
@@ -67,6 +75,7 @@ export function pickMode(hasSave: (mode: GameMode) => boolean, starting: boolean
                   const saved = hasSave(mode);
                   return (
                     <div key={mode} class={`mode-option ${mode}`}>
+                      <ModeArt mode={mode} />
                       <strong>{title}</strong>
                       <span>{description}</span>
                       {starting && saved ? (
@@ -93,5 +102,6 @@ export function pickMode(hasSave: (mode: GameMode) => boolean, starting: boolean
     };
     renderPicker();
     dialog.showModal();
+    requestAnimationFrame(shootModeArt);
   });
 }
