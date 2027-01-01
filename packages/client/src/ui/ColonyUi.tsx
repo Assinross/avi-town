@@ -28,6 +28,8 @@ const folded = signal(window.innerWidth <= 700);
 export const openLandMap = () => { folded.value = false; };
 /** Груз свёрнут, чтобы посмотреть на карту города. */
 const offerHidden = signal(false);
+/** Решил взять из груза две карты: данные спишутся вместе с первой. */
+const twice = signal(false);
 
 function Price({ c }: { c: CardView }) {
   if (!c.money && !c.metal) return <span class="cprice free">бесплатно</span>;
@@ -251,7 +253,7 @@ export function ColonyPanel({ actions }: { actions: ColonyActions }) {
         <button class="fold" onClick={() => (folded.value = !folded.value)} title={folded.value ? 'Показать карту участков' : 'Свернуть карту участков'}>{folded.value ? '▸' : '▾'} Рейс {v.flight}/{COLONY.flights}</button>
         <span title={`Счёт земли: участок - 1, ценный со звездой - 2. ${COLONY.winScore} - победа сразу. После последнего рейса побеждает тот, у кого больше`}>🧑‍🚀 {v.mine} : {v.theirs} 👾</span>
         <span title="Общая сила отрядов. Для штурма нужна не меньше гарнизона">🪖 {v.squad}</span>
-        <span title={`Данные: ${COLONY.upgradeData} - улучшить карту в руке, ${COLONY.rerollData} - новый набор груза`}>🧬 {v.data}</span>
+        <span title={`Данные: ${COLONY.upgradeData} - улучшить карту в руке, ${COLONY.rerollData} - новый набор груза, ${COLONY.extraData} - вторая карта из груза`}>🧬 {v.data}</span>
       </div>
       <FlightBar v={v} />
       <PlanLine v={v} actions={actions} />
@@ -316,10 +318,11 @@ export function ColonyOffer({ actions }: { actions: ColonyActions }) {
   const v = h?.colony;
   if (!v?.offer || offerHidden.value || h?.over) return null;
   const full = v.hand.length >= COLONY.handLimit;
+  const two = twice.value && v.data >= COLONY.extraData && v.offer.length > 1 && v.hand.length < COLONY.handLimit - 1;
   return (
     <div class="offer-wrap">
       <div class="panel offer">
-        <h2>📦 Рейс {v.flight} из {COLONY.flights}: возьми одну карту</h2>
+        <h2>📦 Рейс {v.flight} из {COLONY.flights}: {two ? 'возьми две карты' : v.offer.length < COLONY.offerSize ? 'возьми ещё одну карту' : 'возьми одну карту'}</h2>
         {v.flight === 1 && <p>Цель - занять больше земли, чем пришельцы. Участки со звездой ★ идут за два. Ходить и бить можно только через проходы в горах. Каждый участок даёт бонус и добавляет в колоду свои карты. База уже стоит: дальше веди по подсказкам 💡 слева.</p>}
         {v.report && v.report.flight === v.flight - 1 && v.report.lines.map((l) => <p class="news">{l}</p>)}
         <PlanLine v={v} actions={{ ...actions, focusSector: (i) => { offerHidden.value = true; actions.focusSector(i); } }} />
@@ -327,13 +330,14 @@ export function ColonyOffer({ actions }: { actions: ColonyActions }) {
           {v.offer.map((c) => (
             <div key={c.uid} class={`ocard ${c.kind}`}>
               <CardFace c={c} />
-              <button class="active" disabled={full} onClick={() => actions.colony({ type: 'takeCard', uid: c.uid })}>Взять</button>
+              <button class="active" disabled={full} onClick={() => { if (actions.colony({ type: 'takeCard', uid: c.uid, extra: two })) twice.value = false; }}>Взять</button>
               <button class="scrap" onClick={() => actions.colony({ type: 'scrapCard', uid: c.uid })} title="Убрать эту карту из колоды навсегда и не брать ничего">Списать навсегда</button>
             </div>
           ))}
         </div>
         {full && <p class="warn">В руке уже {COLONY.handLimit} карт. Сбрось лишнюю внизу или спиши карту из груза</p>}
         <div class="row">
+          {v.offer.length > 1 && v.hand.length < COLONY.handLimit - 1 && <button class={two ? 'on' : ''} aria-pressed={two} disabled={v.data < COLONY.extraData} onClick={() => (twice.value = !two)} title="Данные спишутся, когда возьмёшь первую карту">Взять две · {COLONY.extraData} 🧬</button>}
           <button disabled={v.data < COLONY.rerollData} onClick={() => actions.colony({ type: 'rerollOffer' })}>Другой груз · {COLONY.rerollData} 🧬 (есть {v.data})</button>
           <button onClick={() => (offerHidden.value = true)}>Посмотреть на карту</button>
           <button onClick={() => actions.colony({ type: 'skipOffer' })}>Ничего не брать</button>

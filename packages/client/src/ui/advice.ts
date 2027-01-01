@@ -55,6 +55,8 @@ export function advice(v: ColonyView, h: AdviceCity): { text: string; go?: Advic
   const play = v.hand.find((c) => c.affordable && (c.kind === 'policy' ? v.policies.length < COLONY.policyLimit
     : c.kind === 'order' ? !['shield', 'decoy', 'loan'].includes(c.id) && !(c.id === 'scouts' && v.orders > 0) : false));
   if (play) return { text: `Разыграй карту "${play.name}" внизу: денег хватает` };
+  const raw = v.hand.find((c) => !c.plus);
+  if (raw && v.data >= COLONY.upgradeData + COLONY.extraData) return { text: `Данных накопилось ${v.data}: нажми карту "${raw.name}" внизу и улучши её - станет дешевле и сильнее` };
   if (h.speed === 0) return { text: 'Запусти время: город будет расти до следующего груза', go: 'start' };
   if (v.orders > 0 && v.sectors.some((x) => x.owner === 'none' && x.reachable)) return { text: `Копи на новый участок: нужно ${fmt(v.claimCost)} ¢ и ${fmt(RESERVE)} ¢ в запас на оборону` };
   return { text: 'Всё идёт по плану. Ускорь время до следующего груза' };

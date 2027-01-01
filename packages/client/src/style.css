@@ -1004,6 +1004,7 @@ button.danger { background: var(--bad-bg); color: var(--danger); }
 .ocard .ctext { flex: 1; }
 .ocard button { width: 100%; }
 .ocard .active { padding: 11px; font-size: 15px; }
+.offer .row .on { background: var(--good-bg); color: var(--good); }
 .ocard .scrap { padding: 4px; font-size: 12px; font-weight: 400; color: var(--muted); background: none; }
 .panel.event { --kind: var(--cyan); width: min(560px, 100%); }
 .event .cart.big { height: 168px; }

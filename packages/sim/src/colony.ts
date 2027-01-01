@@ -65,7 +65,7 @@ export interface ColonyState {
 }
 
 export type ColonyCommand =
-  | { type: 'takeCard'; uid: number }
+  | { type: 'takeCard'; uid: number; extra?: boolean }
   | { type: 'scrapCard'; uid: number }
   | { type: 'skipOffer' }
   | { type: 'rerollOffer' }
@@ -634,7 +634,14 @@ export function colonyCommand(w: World, cmd: ColonyCommand, placeCard: (def: Car
       if (!card) return fail('nothing');
       if (cmd.type === 'takeCard') {
         if (c.hand.length >= C.handLimit) return fail('hand_full');
+        if (cmd.extra && c.data < C.extraData) return fail('no_data');
         c.hand.push(card);
+        // За данные груз не закрывается: из оставшихся карт можно взять ещё одну
+        if (cmd.extra && c.offer!.length > 1) {
+          c.data -= C.extraData;
+          c.offer = c.offer!.filter((x) => x !== card);
+          return done();
+        }
       }
       // Списанная карта исчезает из колоды насовсем, остальные - в сброс
       c.discard.push(...c.offer!.filter((x) => x !== card));

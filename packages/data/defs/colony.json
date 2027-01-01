@@ -18,6 +18,7 @@
   "offerSize": 3,
   "upgradeData": 2,
   "rerollData": 1,
+  "extraData": 4,
   "claim": { "base": 900, "perSector": 700 },
   "assault": { "money": 1200, "squadLoss": 1 },
   "squads": { "legTicks": 200, "fightTicks": 120, "alienLegDays": 1.5 },
