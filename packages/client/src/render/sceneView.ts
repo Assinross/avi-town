@@ -31,6 +31,7 @@ import { WastelandView } from './wastelandView';
 import { BandView } from './bandView';
 import { SectorView } from './sectorView';
 import { SquadView } from './squadView';
+import { CargoShip } from './moon/cargo';
 import { SPRITES, SpriteLayer, type Figure } from './sprites/spriteLayer';
 import type { PersonKind } from './sprites/art';
 import { fxFlags, HIGH_QUALITY, type QualityProfile } from '../platform/device';
@@ -103,6 +104,7 @@ export class SceneView {
   private band: BandView;
   private sectors = new SectorView();
   readonly squads = new SquadView();
+  private cargo = new CargoShip();
   /** Выбранный игроком отряд: подсвечен кольцом. */
   selectedSquad: number | null = null;
   private battle = new BattleView();
@@ -231,6 +233,7 @@ export class SceneView {
     this.scene.add(this.band.group);
     this.scene.add(this.sectors.group);
     this.scene.add(this.squads.group);
+    this.scene.add(this.cargo.group);
     this.scene.add(this.battle.group);
     this.nightLights.blackout = this.battle.darkCells;
     this.setSky();
@@ -289,6 +292,7 @@ export class SceneView {
     this.setSky();
     this.sectors.reset();
     this.squads.reset();
+    this.cargo.reset();
     this.map.reset();
     this.traffic.reset();
     this.signs.reset();
@@ -514,6 +518,7 @@ export class SceneView {
     this.updateOverlay();
     this.sectors.update(this.world, this.time);
     this.squads.update(this.world, dt, this.selectedSquad, camera);
+    this.cargo.update(this.world, dt, this.time);
     this.fogView.update(this.world);
     this.fogView.group.visible = !mission;
     this.toxicHaze.update(this.world, this.time, dark);
