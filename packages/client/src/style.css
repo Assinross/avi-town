@@ -965,10 +965,13 @@ button.danger { border-color: var(--danger); color: #fff; box-shadow: 0 0 10px r
 .battle-bar i { position: absolute; top: 0; width: 3px; height: 100%; background: #fff; }
 .battle-aim { color: var(--money); font-weight: 600; }
 /* Отсчёт до груза: челнок летит справа налево, к порту */
-.flight-track { position: relative; height: 10px; margin: 5px 10px 3px 0; border-radius: 5px; background: rgba(255, 255, 255, 0.12); }
+.flight-track { position: relative; height: 10px; margin: 5px 10px 3px; border-radius: 5px; background: rgba(255, 255, 255, 0.12); }
 .flight-track span { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #ffd66b, #4fc3ff); transition: width 0.25s linear; }
 .flight-track i { position: absolute; top: 50%; font-style: normal; font-size: 17px; line-height: 1; transform: translate(-50%, -50%) rotate(-135deg); transition: left 0.25s linear; }
 .flight-text { display: flex; justify-content: space-between; font-size: 12px; }
 .flight.soon .flight-track { animation: flight-soon 0.9s ease-in-out infinite; }
 @keyframes flight-soon { 50% { box-shadow: 0 0 10px 2px #ffd66b; } }
 @media (prefers-reduced-motion: reduce) { .flight.soon .flight-track { animation: none; } }
+.advice { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--money); border-radius: 6px; font-size: 12px; line-height: 1.35; }
+.advice span { flex: 1; }
+.advice button { flex: none; padding: 5px 8px; font-size: 12px; }

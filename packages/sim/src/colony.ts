@@ -2,6 +2,7 @@
 // Исход ударов и штурмов считается без случайности: игрок видит все числа заранее.
 // Случайны только карты в грузе, виды участков и выбор цели - всё через ГСЧ мира.
 
+import { primeNetworks } from './city';
 import { BUILDING_BY_ID, CARD_BY_ID, COLONY, type CardDef, type ColonyMods, type SectorKind } from '@avi/data';
 import { releaseLot } from './lots';
 import { battleBonus, battleCost, createBattle, toggleBlock, type Battle } from './night';
@@ -245,6 +246,7 @@ export function newColony(seed: number, size = 64): World {
   sectors.forEach((s, i) => shapeLand(w, i, s.kind));
   placePort(w);
   poison(w, NEST);
+  primeNetworks(w);
   startFlight(w);
   w.events.length = 0;
   w.changes.length = 0;
@@ -280,19 +282,89 @@ function shapeLand(w: World, i: number, kind: SectorKind) {
   }
 }
 
-/** Космопорт 3x3 и первый отрезок дороги: с него растёт город. */
+/** Космопорт и готовая база: улица, станция, насосная и первый ряд жилья. Партия начинается с роста, а не со стройки сетей. */
 function placePort(w: World) {
   const { x, y } = sectorCenter(w, HOME);
   const x0 = x - 2, y0 = y - 3, root = y0 * w.size + x0;
   for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
     Object.assign(tileAt(w, x0 + dx, y0 + dy)!, { terrain: 'wasteland', object: 'building', def: 'bunker', root, hp: BUILDING_BY_ID.bunker.hp, build: 0 });
   }
-  for (let dx = -3; dx <= 6; dx++) Object.assign(tileAt(w, x0 + dx, y0 + 3)!, { terrain: 'wasteland', object: 'road' });
+  const left = x - S / 2, street = y0 + 3;
+  for (let dx = 0; dx < S; dx++) Object.assign(tileAt(w, left + dx, street)!, { terrain: 'wasteland', object: 'road' });
+  const ready = (def: string, bx: number, by: number) => {
+    const { size, hp } = BUILDING_BY_ID[def];
+    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) {
+      Object.assign(tileAt(w, bx + dx, by + dy)!, { terrain: 'wasteland', object: 'building', def, root: by * w.size + bx, hp, build: 0 });
+    }
+  };
+  ready('plant', left + 13, street - 2);
+  ready('pump', left + 11, street - 1);
+  for (let dy = 1; dy <= 2; dy++) for (let dx = 1; dx <= 8; dx++) Object.assign(tileAt(w, left + dx, street + dy)!, { terrain: 'wasteland', object: 'zone', zone: 'R' });
 }
 
 function eachTile(w: World, i: number, fn: (idx: number) => void) {
   const n = sectorsPerRow(w), x0 = (i % n) * S, y0 = Math.floor(i / n) * S;
   for (let y = y0; y < y0 + S; y++) for (let x = x0; x < x0 + S; x++) fn(y * w.size + x);
+}
+
+/**
+ * Занятый участок сразу получает улицу, соединённую с базой: ток и вода приходят без ручной прокладки.
+ * Дорога идёт по краям кварталов, дома и постройки не трогает, пустую разметку может занять.
+ */
+function layStreet(w: World, sector: number) {
+  const free = (idx: number) => {
+    const t = w.tiles[idx];
+    if (c.sectors[sectorAt(w, idx % w.size, Math.floor(idx / w.size))].owner !== 'human' || t.terrain === 'water') return false;
+    return t.object === 'road' || t.object === 'none' || t.object === 'tree' || t.object === 'rubble' || (t.object === 'zone' && t.level === 0 && t.build === 0);
+  };
+  const c = w.colony!;
+  const pave = (idx: number) => {
+    const t = w.tiles[idx];
+    if (t.object === 'road') return;
+    Object.assign(t, { object: 'road', zone: null, level: 0, root: -1, def: null, hp: 0, build: 0, lot: 0, powered: false, watered: false });
+    markChanged(w, idx);
+  };
+  const near = (idx: number) => {
+    const x = idx % w.size, out: number[] = [];
+    if (x > 0) out.push(idx - 1);
+    if (x < w.size - 1) out.push(idx + 1);
+    if (idx >= w.size) out.push(idx - w.size);
+    if (idx + w.size < w.tiles.length) out.push(idx + w.size);
+    return out;
+  };
+  const home = sectorCenter(w, HOME), { x: cx, y: cy } = sectorCenter(w, sector);
+  // Вся сеть улиц базы
+  const base = new Set<number>();
+  const queue: number[] = [];
+  for (let dx = -S / 2; dx < S / 2; dx++) {
+    const idx = home.y * w.size + home.x + dx;
+    if (w.tiles[idx].object === 'road') { base.add(idx); queue.push(idx); }
+  }
+  while (queue.length) for (const n of near(queue.pop()!)) {
+    if (w.tiles[n].object === 'road' && !base.has(n)) { base.add(n); queue.push(n); }
+  }
+  for (let dx = -S / 2; dx < S / 2; dx++) if (free(cy * w.size + cx + dx)) pave(cy * w.size + cx + dx);
+  // Самый дешёвый путь от базы к новой улице: готовая дорога даром, край участка дешевле середины
+  const cost = new Map<number, number>(), from = new Map<number, number>();
+  const buckets: number[][] = [[...base].sort((a, b) => a - b)];
+  for (const idx of buckets[0]) cost.set(idx, 0);
+  for (let k = 0; k < buckets.length; k++) for (const idx of buckets[k] ?? []) {
+    if (cost.get(idx) !== k) continue;
+    const x = idx % w.size, y = Math.floor(idx / w.size);
+    if (y === cy && sectorAt(w, x, y) === sector && w.tiles[idx].object === 'road') {
+      for (let at: number | undefined = idx; at !== undefined; at = from.get(at)) pave(at);
+      return;
+    }
+    for (const n of near(idx)) {
+      if (!free(n)) continue;
+      const t = w.tiles[n];
+      const step = t.object === 'road' ? 0 : (n % S === S - 1 ? 2 : 3) + (t.object === 'zone' ? 6 : 0);
+      if (cost.has(n) && cost.get(n)! <= k + step) continue;
+      cost.set(n, k + step);
+      from.set(n, idx);
+      (buckets[k + step] ??= []).push(n);
+    }
+  }
 }
 
 /** Земля пришельцев: всё живое заражается, постройки людей - в завалы. */
@@ -638,6 +710,7 @@ export function colonyCommand(w: World, cmd: ColonyCommand, placeCard: (def: Car
       for (const id of C.sectors[s.kind].cards) {
         c.draw.splice(Math.max(0, c.draw.length - nextInt(w.rng, 6)), 0, { uid: c.nextUid++, id });
       }
+      layStreet(w, cmd.sector);
       checkLand(w);
       return done(price);
     }

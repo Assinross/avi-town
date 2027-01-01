@@ -346,7 +346,7 @@ function Toolbar({ actions }: { actions: HudActions }) {
   ) ?? [];
   const hiddenCount = h.colony ? 0 : (open?.tools.length ?? 0) - shown.length;
   let startHint = '';
-  if ((h.bunker || h.civic || h.colony) && h.day <= DAYS_PER_WEEK && h.stats.population === 0 && tool.value === 'inspect' && !open) {
+  if ((h.bunker || h.civic) && h.day <= DAYS_PER_WEEK && h.stats.population === 0 && tool.value === 'inspect' && !open) {
     if (!h.summary.zones.R.some((count) => count > 0)) {
       startHint = 'Проложи дорогу на чистой земле. Вдоль дороги поставь генератор и насосную, разметь жильё и фермы.';
     } else if (h.speed === 0) {

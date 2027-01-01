@@ -1,7 +1,7 @@
 // Симуляция города по дням: сети тока/воды по дорогам, рост зон по спросу, еда, металл,
 // исследования, бюджет. Налёты НЛО идут по тикам - см. raid.ts.
 
-import { BUILDING_BY_ID, ECONOMY, TECH_BY_ID, WASTELAND } from '@avi/data';
+import { BUILDING_BY_ID, ECONOMY, TECH_BY_ID, WASTELAND, COLONY } from '@avi/data';
 import { bunkerDay, bunkerHeal, bunkerUpkeep, convoyTick } from './bunker';
 import { neighborhoodMood, REHOUSE_MOOD, updateHousing } from './civic';
 import { accrueDay, closeWeek, employment } from './economy';
@@ -120,6 +120,7 @@ function buildNetworks(w: World): { netOf: Int32Array; nets: Net[] } {
       }
     }
   }
+  if (w.colony) joinByUtilities(w, netOf, nets);
   const land = colonyMods(w);
   // Мощность генераторов и насосов - в сеть первой соседней дороги здания
   for (const root of buildingRoots(w)) {
@@ -133,6 +134,37 @@ function buildNetworks(w: World): { netOf: Int32Array; nets: Net[] } {
     if (def.water) nets[net].water += Math.floor(((river ? def.water.river : def.water.well) * (100 + land.waterPct)) / 100);
   }
   return { netOf, nets };
+}
+
+/** Станция или насосная связывает все улицы, которых касается: иначе вторая улица молча остаётся без тока. */
+function joinByUtilities(w: World, netOf: Int32Array, nets: Net[]) {
+  const to = nets.map((_, i) => i);
+  const top = (i: number): number => (to[i] === i ? i : top(to[i]));
+  for (const root of buildingRoots(w)) {
+    const def = BUILDING_BY_ID[w.tiles[root].def!];
+    if (!def || (!def.power && !def.water) || w.tiles[root].build > 0) continue;
+    let first = -1;
+    for (const c of buildingCells(w, root)) {
+      const x = c % w.size, y = Math.floor(c / w.size);
+      // Как nearestNet: улица по диагонали тоже считается соседней
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w.size || ny >= w.size) continue;
+        const net = netOf[ny * w.size + nx];
+        if (net < 0) continue;
+        if (first < 0) first = top(net);
+        else to[top(net)] = first;
+      }
+    }
+  }
+  for (let i = 0; i < netOf.length; i++) if (netOf[i] >= 0) netOf[i] = top(netOf[i]);
+}
+
+/** Ток и вода до первого рассвета: чтобы на старте панель не показывала нули. */
+export function primeNetworks(w: World) {
+  const { nets } = buildNetworks(w);
+  w.stats.powerCap = nets.reduce((a, n) => a + n.power, 0);
+  w.stats.waterCap = nets.reduce((a, n) => a + n.water, 0);
 }
 
 /** Главные клетки всех зданий в порядке индексов (детерминированно). */
@@ -335,7 +367,7 @@ export function simulateDay(w: World) {
       if (t.level > cap || (!civic && (demand < -50 || (hungry && t.zone === 'R')))) {
         if (t.level > 0 && nextInt(w.rng, 100) < (t.level > cap ? 6 : 3)) next = t.level - 1;
       } else if (t.build === 0 && t.level < cap && (demand > 0 || canRehouse)
-        && ((civic && t.level === 0) || nextInt(w.rng, 100) < Math.max(2, demand >> 2))) {
+        && ((civic && t.level === 0) || nextInt(w.rng, 100) < Math.max(2, w.colony ? demand >> 1 : demand >> 2))) {
         next = t.level + 1;
       }
       if (next !== t.level) changeLevel(w, i, next);
@@ -407,9 +439,10 @@ export function simulateDay(w: World) {
 
   // 6. Спрос: жильё тянется за рабочими местами, торговля и промышленность - за жителями, фермы - за едой
   const jobs = jobsC + jobsI + jobsA;
+  // В колонию люди летят и сами (settlers): маленький город не застревает без жителей
   // Жильё тянется и за довольством: высокий налог и грязь отпугивают новых жителей
   s.demand = {
-    R: clamp(25 + ((jobs * 5) / 3 - pop) * 50 / Math.max(40, pop) + (s.happiness - ECONOMY.happiness.base), -100, 100),
+    R: clamp(25 + ((jobs * 5) / 3 - pop) * 50 / Math.max(40, pop) + (s.happiness - ECONOMY.happiness.base) + (w.colony ? COLONY.settlers : 0), -100, 100),
     C: clamp(5 + (pop * 0.25 - jobsC) * 100 / Math.max(20, pop * 0.25), -100, 100),
     I: clamp(20 + (pop * 0.35 - jobsI) * 100 / Math.max(20, pop * 0.35), -100, 100),
     A: clamp(20 + (foodUse * 1.3 - foodProd) * 100 / Math.max(5, foodUse), -100, 100),

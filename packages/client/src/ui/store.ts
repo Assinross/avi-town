@@ -96,6 +96,8 @@ export interface SquadMember {
 export interface CitySummary {
   /** По типу зоны: участки без дома, дома 1..3 уровня, в стройке. */
   zones: Record<'R' | 'C' | 'I' | 'A', [number, number, number, number, number]>;
+  /** Пустые участки, где дом может встать: жилью и торговле нужна дорога вплотную. */
+  free: Record<'R' | 'C' | 'I' | 'A', number>;
   buildings: number;
   buildingSites: number;
   roads: number;

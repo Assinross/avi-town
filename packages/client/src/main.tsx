@@ -895,18 +895,20 @@ function describe(c: Cell): TileCard {
 
 function summarize(): CitySummary {
   const zones: CitySummary['zones'] = { R: [0, 0, 0, 0, 0], C: [0, 0, 0, 0, 0], I: [0, 0, 0, 0, 0], A: [0, 0, 0, 0, 0] };
+  const free: CitySummary['free'] = { R: 0, C: 0, I: 0, A: 0 };
   let buildings = 0, buildingSites = 0, roads = 0;
   world.tiles.forEach((t, i) => {
     if (t.object === 'road') roads++;
     else if (t.object === 'zone' && t.zone) {
       zones[t.zone][builtLevel(t)]++;
       if (t.build > 0) zones[t.zone][4]++;
+      else if (t.level === 0 && (!usesLots(t) || (t.root < 0 && isFrontage(world, i % world.size, Math.floor(i / world.size))))) free[t.zone]++;
     } else if (t.object === 'building' && t.root === i) {
       if (t.build > 0) buildingSites++;
       else buildings++;
     }
   });
-  return { zones, buildings, buildingSites, roads };
+  return { zones, free, buildings, buildingSites, roads };
 }
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());

@@ -1,6 +1,7 @@
 // Экран борьбы за землю: карта участков и приказ рейса, груз на выбор, рука, законы, итог партии.
 import { signal } from '@preact/signals';
 import { CARD_BY_ID, COLONY } from '@avi/data';
+import { advice, type AdviceGo } from './advice';
 import type { ColonyCommand } from '@avi/sim';
 import { card as tileCard, drawer, flightLeft, hud, tool } from './store';
 import type { CardView, ColonyView, SectorView } from './colonyView';
@@ -9,6 +10,7 @@ export interface ColonyActions {
   colony: (cmd: ColonyCommand) => boolean;
   focusSector: (index: number) => void;
   newGame: () => void;
+  setSpeed: (speed: number) => void;
 }
 
 const fmt = (n: number) => n.toLocaleString('ru-RU');
@@ -48,6 +50,22 @@ function FlightBar({ v }: { v: ColonyView }) {
       <div class="flight-text"><span>📦 Новый груз</span><b>{v.offer ? 'прилетел' : `${v.days} дн.`}</b></div>
     </div>
   );
+}
+
+/** Куда ведёт кнопка совета. */
+const ADVICE_GO: Record<AdviceGo, { label: string; go: (actions: ColonyActions) => void }> = {
+  zones: { label: 'Открыть зоны', go: () => { drawer.value = 'zones'; } },
+  infra: { label: 'Ток и вода', go: () => { drawer.value = 'infra'; } },
+  map: { label: 'К карте участков', go: () => { folded.value = false; } },
+  start: { label: '▶ Пуск', go: (actions) => actions.setSpeed(1) },
+};
+
+function Advice({ v, actions }: { v: ColonyView; actions: ColonyActions }) {
+  if (v.offer) return null;
+  const a = advice(v, hud.value!);
+  // Карта участков и так на виду - кнопка нужна, только когда панель свёрнута
+  const go = a.go && (a.go !== 'map' || folded.value) ? ADVICE_GO[a.go] : null;
+  return <div class="advice"><span>💡 {a.text}</span>{go && <button onClick={() => go.go(actions)}>{go.label}</button>}</div>;
 }
 
 function PlanLine({ v, actions }: { v: ColonyView; actions: ColonyActions }) {
@@ -114,6 +132,7 @@ export function ColonyPanel({ actions }: { actions: ColonyActions }) {
       </div>
       <FlightBar v={v} />
       <PlanLine v={v} actions={actions} />
+      <Advice v={v} actions={actions} />
       {!folded.value && <>
       <div class="sgrid">
         {v.sectors.map((s) => (
@@ -129,7 +148,6 @@ export function ColonyPanel({ actions }: { actions: ColonyActions }) {
         : <span class={v.orders ? 'order-left' : 'muted'}>{v.orders ? `Приказов: ${v.orders}. Нажми участок с пунктиром, он граничит с твоим: свободный можно занять, зелёный - взять штурмом` : `Приказ отдан. Новый рейс через ${v.days} дн.`}</span>}
       <span class="muted">Земля: +{fmt(v.landIncome)} ¢ в день, содержание {fmt(v.landUpkeep)} ¢</span>
       </>}
-      {folded.value && v.orders > 0 && <button onClick={() => (folded.value = false)}>🚩 Отдать приказ рейса</button>}
     </div>
   );
 }
@@ -187,7 +205,7 @@ export function ColonyOffer({ actions }: { actions: ColonyActions }) {
     <div class="offer-wrap">
       <div class="panel offer">
         <h2>📦 Рейс {v.flight} из {COLONY.flights}: возьми одну карту</h2>
-        {v.flight === 1 && <p>Цель - занять больше земли, чем пришельцы. Каждый участок даёт бонус и добавляет в колоду свои карты. Начни с дороги от космопорта, электростанции, насосной и жилья.</p>}
+        {v.flight === 1 && <p>Цель - занять больше земли, чем пришельцы. Каждый участок даёт бонус и добавляет в колоду свои карты. База уже стоит: дальше веди по подсказкам 💡 слева.</p>}
         {v.report && v.report.flight === v.flight - 1 && v.report.lines.map((l) => <p class="news">{l}</p>)}
         <PlanLine v={v} actions={{ ...actions, focusSector: (i) => { offerHidden.value = true; actions.focusSector(i); } }} />
         <div class="offer-cards">
