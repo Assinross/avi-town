@@ -31,7 +31,7 @@ import { shootCardArt } from './render/cardArt';
 import { sendSquad } from './ui/ColonyUi';
 import { coachSpot } from './ui/Coach';
 import { journalEvent } from './ui/journal';
-import { playBattleCue, playBattleEffects } from './ui/battleAudio';
+import { playBattleCue, playBattleEffects, playMoonCommand, watchMoon } from './ui/battleAudio';
 import { bunkerOpen, canUndo, card, closeCityPanels, clock, commandOpen, combat, drawer, flash, flightLeft, hoverInfo, hud, overlay, raiseAlert, researchOpen, scoutCount, selectedSquad, selectedUnit, squadOpen, statsOpen, tool, type CitySummary, type CombatUnit, type TileCard, type Tool } from './ui/store';
 
 const SAVE_KEY = 'avi-town.save';
@@ -616,6 +616,7 @@ let last = { x: 0, y: 0 };
 function run(cmd: Command, silent = false) {
   const res = applyCommand(world, cmd, history);
   if (!res.ok && !silent) flash(REASONS[res.reason]);
+  if (res.ok && world.colony) playMoonCommand(cmd);
   canUndo.value = history.canUndo;
   return res;
 }
@@ -1412,6 +1413,7 @@ function frame(now: number) {
 
   // Эффекты будут очищены рендером; до этого озвучиваем только важный тип с ограничением частоты.
   playBattleEffects(world.fx);
+  watchMoon(world);
   if (selectedSquad.value !== null && (world.colony?.offer || world.colony?.battle || !world.colony?.squads.some((s) => s.id === selectedSquad.value && !s.march))) selectedSquad.value = null;
   view.selectedSquad = selectedSquad.value;
   view.render(rig.camera, dt);

@@ -1,7 +1,7 @@
 // Необязательные синтезированные звуковые сигналы штаба.
 // Без внешних ассетов, сторонних библиотек и автоматического включения звука.
 import { signal } from '@preact/signals';
-import type { Fx, GameEvent } from '@avi/sim';
+import type { Command, Fx, GameEvent, World } from '@avi/sim';
 
 const KEY = 'avi-town.command.audio';
 let initial = false;
@@ -113,4 +113,38 @@ export function playBattleEffects(effects: readonly Fx[]) {
     tone(560, 0.06, 0.012);
     nextEffectTime = audio.currentTime + 0.15;
   }
+}
+
+// --- Борьба за Луну ---
+/** Короткая мелодия: ноты по очереди. */
+const chime = (notes: number[], volume = 0.03, step = 0.11) => notes.forEach((n, i) => tone(n, 0.24, volume, i * step));
+
+/** Отклик на действие игрока: у каждого вида свой звук, чтобы узнавать на слух. */
+export function playMoonCommand(cmd: Command) {
+  switch (cmd.type) {
+    case 'takeCard': case 'mergeCard': case 'upgradeCard': return chime([659, 880], 0.024, 0.07);
+    case 'playCard': case 'placeBuilding': return chime([392, 523], 0.028, 0.08);
+    case 'claimSector': return chime([523, 659, 784], 0.03);
+    case 'assaultSector': return chime([330, 330, 440], 0.032, 0.13);
+    case 'moveSquad': case 'mobilize': return chime([440, 587], 0.024, 0.09);
+    case 'zone': case 'buildRoad': return tone(470, 0.06, 0.014);
+    case 'battleToggle': return tone(350, 0.1, 0.026);
+  }
+}
+
+let moon = { world: null as World | null, offer: false, event: false, battle: false, over: false, lost: 0 };
+/** Звук на перемены, которые приходят сами: груз, событие, ночной удар, конец партии. */
+export function watchMoon(w: World) {
+  const c = w.colony;
+  if (!c) return;
+  const now = { world: w, offer: !!c.offer, event: !!c.event, battle: !!c.battle, over: !!w.over, lost: c.tally.lost };
+  const was = moon;
+  moon = now;
+  // Загрузка другого города - не перемена
+  if (was.world !== w || !battleAudioEnabled.value) return;
+  if (now.over && !was.over) return w.over === 'victory' ? chime([523, 659, 784, 1047], 0.036, 0.16) : chime([392, 330, 262], 0.034, 0.22);
+  if (now.battle && !was.battle) return chime([220, 262, 220], 0.04, 0.2);
+  if (was.battle && !now.battle) return now.lost > was.lost ? chime([294, 220], 0.034, 0.18) : chime([523, 659, 880], 0.032, 0.12);
+  if (now.offer && !was.offer) return chime([587, 740, 880], 0.028, 0.12);
+  if (now.event && !was.event) chime([494, 587], 0.028, 0.16);
 }

@@ -2,6 +2,7 @@ import { BUILDINGS, COLONY, ECONOMY, SQUAD, TACTICS, TECHS, t, techDesc, techNam
 import { buildDaysOf, DAYS_PER_WEEK, INVASION_LABELS, PRICES, ZONE_BUILD_DAYS, type MilitaryDoctrine, type MilitaryRecipe, type SoldierKit, type SoldierRole, type SquadStance } from '@avi/sim';
 import { TransitPanel } from './TransitPanel';
 import { BattleHud } from './BattleUi';
+import { battleAudioEnabled, toggleBattleAudio } from './battleAudio';
 import { Coach, coachOn, restartCoach, setCoach } from './Coach';
 import { ColonyEvent, ColonyHand, ColonyOffer, ColonyOver, ColonyPanel, openLandMap, type ColonyActions } from './ColonyUi';
 import { MilitaryPanel } from './MilitaryPanel';
@@ -542,6 +543,10 @@ function SettingsPanel({ actions }: { actions: HudActions }) {
         </button>
       ))}
       {hud.value?.colony && <>
+        <button class={`qopt ${battleAudioEnabled.value ? 'active' : ''}`} onClick={toggleBattleAudio}>
+          <b>♪ Звук: {battleAudioEnabled.value ? 'включён' : 'выключен'}</b>
+          <small>короткие сигналы: груз, событие, захват земли, ночной удар</small>
+        </button>
         <button class={`qopt ${coachOn() ? 'active' : ''}`} onClick={() => setCoach(!coachOn())}>
           <b>🎓 Обучение: {coachOn() ? 'включено' : 'выключено'}</b>
           <small>при первой встрече с событием игра остановится и объяснит, что нажать</small>
