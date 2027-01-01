@@ -9,7 +9,7 @@
   { "id": "clinic", "name": "Лазарет", "icon": "🏥", "kind": "building", "building": "clinic", "cost": { "money": 1800, "metal": 20 }, "text": "Жителям рядом лучше. Вместе со школой открывает дома 3 уровня" },
 
   { "id": "grant", "name": "Деньги с Земли", "icon": "💰", "kind": "order", "cost": {}, "now": { "money": 1600 }, "text": "+{now.money} ¢ сразу" },
-  { "id": "troops", "name": "Десантники", "icon": "🪖", "kind": "order", "cost": { "money": 700 }, "now": { "squad": 2 }, "text": "+{now.squad} к силе отряда. Отряд нужен для штурма" },
+  { "id": "troops", "name": "Десантники", "icon": "🪖", "kind": "order", "cost": { "money": 700 }, "now": { "squad": 2 }, "text": "Новый отряд силой {now.squad} в космопорте: защищает участок, где стоит, и ходит на штурм" },
   { "id": "shield", "name": "Купол", "icon": "🛡️", "kind": "order", "cost": { "money": 500 }, "now": { "shield": 4 }, "text": "+{now.shield} к защите участка под ударом. На один удар" },
   { "id": "decoy", "name": "Ложный маяк", "icon": "🎭", "kind": "order", "cost": { "money": 1100 }, "now": { "cancel": 1 }, "text": "Отменяет объявленный ход пришельцев" },
   { "id": "scouts", "name": "Вторая команда", "icon": "🚩", "kind": "order", "cost": { "money": 600 }, "now": { "orders": 1 }, "text": "+{now.orders} приказ в этом рейсе: займи или штурмуй ещё раз" },

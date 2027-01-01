@@ -2,6 +2,7 @@
 import { CARD_BY_ID, COLONY, type CardDef, type SectorKind } from '@avi/data';
 import {
   BATTLE_TICKS, battleBonus, battleCharge, battleCost, type Battle,
+  assaultForce, marchLength, squadName, squadRoute, totalPower,
   cardCost, cardText, claimCost, colonyMods, daysToFlight, garrison, idleDefense, isGorge, landScore, landUpkeep, mergeTwin, mobilizeCost,
   reachable, sectorCode, sectorDefense, sectorNeighbors, type AlienPlan, type ColonyCard, type ColonyReport, type ColonyState, type SectorOwner, type World,
 } from '@avi/sim';
@@ -13,9 +14,19 @@ export interface SectorView {
   idle: string[];
   /** Куда ведут проходы и теснина ли это. */
   passes: string[]; gorge: boolean;
+  /** Кто пойдёт на штурм этого участка и с какой силой; идёт ли уже штурм. */
+  force: { power: number; names: string[] }; storming: boolean;
   reachable: boolean; defense: number; parts: [string, number][]; garrison: number;
 }
+export interface SquadInfo {
+  id: number; name: string; power: number; sector: number; code: string;
+  /** Куда идёт и через сколько дней будет на месте. */
+  to: { sector: number; code: string; days: number; assault: boolean } | null;
+  /** Участки, куда отряд может дойти по своей земле, и время в днях. */
+  reach: Record<number, number>;
+}
 export interface ColonyView {
+  squads: SquadInfo[];
   flight: number; days: number; mine: number; theirs: number; orders: number; squad: number; data: number;
   /** Форма участков: меняется только с новой партией. */
   land: string; centers: number[]; size: number;
@@ -29,6 +40,8 @@ export interface ColonyView {
   battle: {
     phase: Battle['phase']; code: string; left: number; power: number; defense: number; exact: number;
     money: number; gloom: number; dark: number; blocks: number; aim: 'dome' | 'safe' | 'lit' | null;
+    /** Квартал, на который показать в обучении: под прицелом или самый большой из светлых. */
+    spot: { x: number; z: number } | null;
   } | null;
   report: ColonyReport | null; ending: string | null; tally: ColonyState['tally'];
 }
@@ -47,10 +60,14 @@ function battleView(w: World): ColonyView['battle'] {
   const c = w.colony!, b = c.battle;
   if (!b || !c.plan) return null;
   const { total } = sectorDefense(w, b.target);
+  const lit = b.blocks.filter((x) => !x.dark && x.use > 0).sort((a, z) => z.use - a.use);
+  const show = b.aim && b.aim.block >= 0 ? b.blocks[b.aim.block] : lit[0];
+  const cell = show?.cells[Math.floor(show.cells.length / 2)];
   return {
     phase: b.phase, code: sectorCode(w, b.target), left: Math.ceil((BATTLE_TICKS - b.t) / 20), power: c.plan.power,
     defense: total, exact: total - battleBonus(b) + battleCharge(b), ...battleCost(w, b),
     dark: b.blocks.filter((x) => x.dark).length, blocks: b.blocks.length,
+    spot: cell === undefined ? null : { x: (cell % w.size) + 0.5, z: Math.floor(cell / w.size) + 0.5 },
     aim: !b.aim ? null : b.aim.block < 0 ? 'dome' : b.blocks[b.aim.block].dark ? 'safe' : 'lit',
   };
 }
@@ -62,12 +79,25 @@ export function colonyView(w: World): ColonyView | null {
   return {
     flight: c.flight, days: daysToFlight(w), mine: landScore(c, 'human'), theirs: landScore(c, 'alien'),
     land: c.land, centers: c.centers, size: w.size,
-    orders: c.orders, squad: c.squad, data: c.data,
+    orders: c.orders, squad: totalPower(w), data: c.data,
+    squads: c.squads.map((s) => {
+      const to = s.march?.route.at(-1), reach: Record<number, number> = {};
+      if (!s.march) c.sectors.forEach((x, i) => {
+        const way = x.owner === 'human' && i !== s.sector ? squadRoute(w, s.sector, i) : null;
+        if (way) reach[i] = ((way.length - 1) * COLONY.squads.legTicks) / 400;
+      });
+      return {
+        id: s.id, name: squadName(s.id), power: s.power, sector: s.sector, code: sectorCode(w, s.sector), reach,
+        to: s.march && to !== undefined ? { sector: to, code: sectorCode(w, to), days: (marchLength(s.march) - s.march.t) / 400, assault: s.march.assault } : null,
+      };
+    }),
     sectors: c.sectors.map((s, i) => {
       const d = s.owner === 'human' ? sectorDefense(w, i) : { total: 0, parts: [] as [string, number][] };
       return {
         index: i, code: sectorCode(w, i), kind: s.kind, owner: s.owner, hp: s.hp, maxHp: s.kind === 'home' ? COLONY.homeHp : COLONY.sectorHp,
         passes: sectorNeighbors(w, i).map((n) => sectorCode(w, n)), gorge: isGorge(w, i),
+        force: s.owner === 'alien' && reachable(w, i) ? (({ squads, power }) => ({ power, names: squads.map((x) => squadName(x.squad.id)) }))(assaultForce(w, i)) : { power: 0, names: [] },
+        storming: c.squads.some((x) => x.march?.assault && x.march.route.at(-1) === i),
         reachable: reachable(w, i), defense: d.total, parts: d.parts,
         idle: s.owner === 'human' ? idleDefense(w, i).map((b) => `${CARD_BY_ID[b.def].name}: ${b.build ? `достроят через ${b.build} дн., нужен ток` : 'нет тока'} - соедини дорогой с электростанцией`) : [], garrison: s.owner === 'alien' ? garrison(w, i) : 0,
       };

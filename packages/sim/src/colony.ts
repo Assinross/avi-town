@@ -8,6 +8,7 @@ import { landAt, landInfo, makeLand } from './land';
 import { releaseLot } from './lots';
 import { battleBonus, battleCost, createBattle, toggleBlock, type Battle } from './night';
 import { nextInt } from './rng';
+import { addSquad, alienRoute, assaultForce, squadRoute, squadsAt, startAssault, strikeSquads, type Squad } from './squads';
 import { createWorld, markChanged, tileAt, type World } from './world';
 
 const C = COLONY;
@@ -17,7 +18,11 @@ export type SectorOwner = 'none' | 'human' | 'alien';
 export interface Sector { kind: SectorKind; owner: SectorOwner; hp: number }
 export interface ColonyCard { uid: number; id: string; plus?: boolean }
 /** Объявленный ход пришельцев: исполнится в начале следующего рейса. */
-export interface AlienPlan { kind: 'strike' | 'expand'; target: number; power: number }
+export interface AlienPlan {
+  kind: 'strike' | 'expand'; target: number; power: number;
+  /** Участки пути отряда пришельцев: первый - откуда идут. Взял его штурмом - ход сорван. */
+  route: number[];
+}
 export interface ColonyReport { flight: number; lines: string[] }
 
 export interface ColonyState {
@@ -39,7 +44,8 @@ export interface ColonyState {
   /** Разовая защита цели удара: купол и мобилизация. */
   shield: number;
   mobilized: number;
-  squad: number;
+  squads: Squad[];
+  nextSquad: number;
   data: number;
   /** Ночной бой за цель удара; пока он идёт, город стоит. */
   battle: Battle | null;
@@ -65,6 +71,7 @@ export type ColonyCommand =
   | { type: 'mergeCard'; uid: number }
   | { type: 'claimSector'; sector: number }
   | { type: 'assaultSector'; sector: number }
+  | { type: 'moveSquad'; squad: number; sector: number }
   | { type: 'mobilize' }
   | { type: 'battleStart' }
   | { type: 'battleAuto' }
@@ -174,6 +181,8 @@ export function sectorDefense(w: World, i: number): { total: number; parts: [str
   }
   if (guns) parts.push(['Батареи', guns]);
   if (radar) parts.push(['Радар', radar]);
+  const troops = squadsAt(w, i).reduce((a, x) => a + x.power, 0);
+  if (troops) parts.push(['Отряды', troops]);
   const law = colonyMods(w).defense;
   if (law) parts.push(['Законы', law]);
   if (c.plan?.kind === 'strike' && c.plan.target === i) {
@@ -244,10 +253,11 @@ export function newColony(seed: number, size = 64): World {
         : { kind: PRIZES.includes(i) ? prizes.pop()! : pool.pop()!, owner: 'none', hp: C.sectorHp });
   w.colony = {
     flight: 0, ...makeLand(w, HOME, PRIZES), sectors, draw: [], discard: [], hand: [], policies: [], offer: null, nextUid: 1,
-    orders: 0, plan: null, shield: 0, mobilized: 0, squad: C.startSquad, data: C.startData, debtDay: 0, battle: null, gloom: 0,
+    orders: 0, plan: null, shield: 0, mobilized: 0, squads: [], nextSquad: 1, data: C.startData, debtDay: 0, battle: null, gloom: 0,
     report: null, ending: null, tally: { repelled: 0, lost: 0, stormed: 0, played: 0 },
   };
   const c = w.colony;
+  addSquad(w, C.startSquad);
   c.draw = shuffle(w, C.startDeck.map((id) => ({ uid: c.nextUid++, id })));
   w.money = C.startMoney;
   w.resources.metal = C.startMetal;
@@ -467,7 +477,8 @@ function planAliens(w: World) {
   const A = C.alien;
   const fight = c.flight >= A.everyFlightFrom || (c.flight >= A.strikeFrom && (c.flight - A.strikeFrom) % 2 === 0);
   if (!fight && free.length) {
-    c.plan = { kind: 'expand', target: free[nextInt(w.rng, free.length)], power: 0 };
+    const target = free[nextInt(w.rng, free.length)];
+    c.plan = { kind: 'expand', target, power: 0, route: alienRoute(w, target) };
     return;
   }
   if (c.flight < A.strikeFrom) { c.plan = null; return; }
@@ -477,7 +488,8 @@ function planAliens(w: World) {
   targets = targets.flatMap((i) => (C.sectors[c.sectors[i].kind].worth ? [i, i] : [i]));
   if (!targets.length) targets = c.sectors.flatMap((s, i) => (s.owner === 'human' && s.kind !== 'home' ? [i] : []));
   if (!targets.length) targets = [HOME];
-  c.plan = { kind: 'strike', target: targets[nextInt(w.rng, targets.length)], power: Math.floor(A.power + c.flight * A.powerPerFlight) };
+  const target = targets[nextInt(w.rng, targets.length)];
+  c.plan = { kind: 'strike', target, route: alienRoute(w, target), power: Math.floor(A.power + c.flight * A.powerPerFlight) };
 }
 
 /** Исполнить объявленный ход пришельцев. */
@@ -508,10 +520,12 @@ function resolvePlan(w: World, lines: string[]) {
     } else {
       s.hp--;
       const ruined = damage(w, plan.target);
+      if (s.hp > 0) strikeSquads(w, plan.target);
       if (s.hp <= 0) {
         s.owner = 'alien';
         s.hp = C.sectorHp;
         poison(w, plan.target);
+        strikeSquads(w, plan.target);
         c.tally.lost++;
         lines.push(`💥 ${code} потерян: защита ${total} против ${plan.power}`);
         if (s.kind === 'home') finish(w, 'colonyLost', 'Космопорт пал. Снабжения с Земли больше нет.');
@@ -537,6 +551,7 @@ function checkLand(w: World) {
   const c = w.colony!;
   const mine = landScore(c, 'human'), theirs = landScore(c, 'alien');
   if (mine >= C.winScore) finish(w, 'victory', `Твой счёт земли ${mine} из ${C.winScore}. Луна за людьми.`);
+  else if (!theirs) finish(w, 'victory', 'У пришельцев не осталось земли. Луна за людьми.');
   else if (theirs >= C.winScore) finish(w, 'colonyLost', `Счёт пришельцев ${theirs} из ${C.winScore}. Луна потеряна.`);
 }
 
@@ -585,9 +600,40 @@ export function colonyDay(w: World) {
   else startFlight(w);
 }
 
+/** Участок переходит людям: карты земли в колоду, улица от базы, счёт. */
+function takeLand(w: World, sector: number) {
+  const c = w.colony!, s = c.sectors[sector];
+  s.owner = 'human';
+  s.hp = C.sectorHp;
+  // Земля меняет колоду: её карты ложатся в ближайшие грузы
+  for (const id of C.sectors[s.kind].cards) {
+    c.draw.splice(Math.max(0, c.draw.length - nextInt(w.rng, 6)), 0, { uid: c.nextUid++, id });
+  }
+  layStreet(w, sector);
+  checkLand(w);
+}
+
+/** Отряды взяли участок пришельцев. Если оттуда готовился их ход - он сорван. */
+export function capture(w: World, sector: number) {
+  const c = w.colony!;
+  const lines = [`⚔ ${sectorCode(w, sector)} взят штурмом`];
+  c.tally.stormed++;
+  cleanse(w, sector);
+  const at = sectorCenter(w, sector);
+  w.fx.push({ type: 'explosion', x: at.x * 100, y: at.y * 100, big: true });
+  if (c.plan?.route[0] === sector) {
+    lines.push(c.plan.kind === 'strike' ? `удар по ${sectorCode(w, c.plan.target)} сорван` : 'пришельцы потеряли ход');
+    c.plan = null;
+    c.shield = 0;
+    c.mobilized = 0;
+  }
+  w.events.push({ type: 'colonyNews', text: lines.join(', ') });
+  takeLand(w, sector);
+}
+
 // --- Команды ------------------------------------------------------------------------------------
 
-export type ColonyReason = 'no_orders' | 'not_adjacent' | 'hand_full' | 'policy_full' | 'weak_squad' | 'no_data' | 'no_strike' | 'mobilize_max' | 'offer_open' | 'in_battle';
+export type ColonyReason = 'no_orders' | 'not_adjacent' | 'hand_full' | 'policy_full' | 'weak_squad' | 'on_march' | 'no_way' | 'storming' | 'no_data' | 'no_strike' | 'mobilize_max' | 'offer_open' | 'in_battle';
 type Result = { ok: true; cost: number; count: number } | { ok: false; reason: ColonyReason | 'nothing' | 'no_money' | 'no_resources' | 'unknown' };
 const fail = (reason: Extract<Result, { ok: false }>['reason']): Result => ({ ok: false, reason });
 
@@ -697,7 +743,7 @@ export function colonyCommand(w: World, cmd: ColonyCommand, placeCard: (def: Car
       if (def.now) {
         const n = (v = 0) => scale(v, card.plus);
         w.money += n(def.now.money) + Math.min(4000, n(def.now.perResident) * w.stats.population);
-        c.squad += n(def.now.squad);
+        addSquad(w, n(def.now.squad));
         c.shield += n(def.now.shield);
         c.orders += def.now.orders ?? 0;
         c.debtDay += def.now.debtDay ?? 0;
@@ -712,30 +758,27 @@ export function colonyCommand(w: World, cmd: ColonyCommand, placeCard: (def: Car
       const s = c.sectors[cmd.sector];
       const claim = cmd.type === 'claimSector';
       if (!s || s.owner !== (claim ? 'none' : 'alien')) return fail('nothing');
+      if (!claim && c.squads.some((x) => x.march?.assault && x.march.route.at(-1) === cmd.sector)) return fail('storming');
       if (c.offer) return fail('offer_open');
       if (!reachable(w, cmd.sector)) return fail('not_adjacent');
       if (c.orders < 1) return fail('no_orders');
       const price = claim ? claimCost(w) : C.assault.money;
-      if (!claim && c.squad < garrison(w, cmd.sector)) return fail('weak_squad');
+      if (!claim && assaultForce(w, cmd.sector).power < garrison(w, cmd.sector)) return fail('weak_squad');
       if (w.money < price) return fail('no_money');
       w.money -= price;
       c.orders--;
-      s.owner = 'human';
-      s.hp = C.sectorHp;
-      if (!claim) {
-        c.squad -= C.assault.squadLoss;
-        c.tally.stormed++;
-        cleanse(w, cmd.sector);
-        const at = sectorCenter(w, cmd.sector);
-        w.fx.push({ type: 'explosion', x: at.x * 100, y: at.y * 100, big: true });
-      }
-      // Земля меняет колоду: её карты ложатся в ближайшие грузы
-      for (const id of C.sectors[s.kind].cards) {
-        c.draw.splice(Math.max(0, c.draw.length - nextInt(w.rng, 6)), 0, { uid: c.nextUid++, id });
-      }
-      layStreet(w, cmd.sector);
-      checkLand(w);
+      if (claim) takeLand(w, cmd.sector);
+      else startAssault(w, cmd.sector);
       return done(price);
+    }
+    case 'moveSquad': {
+      const squad = c.squads.find((x) => x.id === cmd.squad);
+      if (!squad || squad.sector === cmd.sector || c.sectors[cmd.sector]?.owner !== 'human') return fail('nothing');
+      if (squad.march) return fail('on_march');
+      const way = squadRoute(w, squad.sector, cmd.sector);
+      if (!way) return fail('no_way');
+      squad.march = { route: way, t: 0, wait: 0, assault: false };
+      return done();
     }
     case 'mobilize': {
       if (c.plan?.kind !== 'strike') return fail('no_strike');

@@ -242,7 +242,7 @@ export function applyCommand(w: World, cmd: Command, history?: History): Command
       return res;
     }
     case 'takeCard': case 'scrapCard': case 'skipOffer': case 'rerollOffer': case 'playCard': case 'discardCard':
-    case 'dropPolicy': case 'upgradeCard': case 'mergeCard': case 'claimSector': case 'assaultSector': case 'mobilize':
+    case 'dropPolicy': case 'upgradeCard': case 'mergeCard': case 'claimSector': case 'assaultSector': case 'moveSquad': case 'mobilize':
     case 'battleStart': case 'battleAuto': case 'battleToggle': {
       const res = colonyCommand(w, cmd, (def) => {
         if (cmd.type !== 'playCard' || cmd.x === undefined || cmd.y === undefined) return { ok: false, reason: 'nothing' };

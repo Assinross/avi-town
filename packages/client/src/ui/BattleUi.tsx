@@ -1,5 +1,6 @@
 // Панель ночного боя: сила удара против защиты, цена темноты и чей квартал под прицелом.
 import type { ColonyCommand } from '@avi/sim';
+import { coachOn } from './Coach';
 import { hud } from './store';
 
 const fmt = (n: number) => n.toLocaleString('ru-RU');
@@ -19,12 +20,12 @@ export function BattleHud({ colony, setSpeed }: { colony: (cmd: ColonyCommand) =
         <div class="panel offer">
           <h2>🌙 Ночной удар по {b.code}</h2>
           <p>Сила удара <b>{b.power}</b>, твоя защита <b>{b.defense}</b>. {holds ? 'Защита выдержит и без тебя.' : 'Без твоей помощи защита не выдержит.'}</p>
-          <ul>
+          {coachOn() ? <p>Выбери: вести бой самому - подскажу каждый шаг по ходу, или оставить всё как есть и сразу узнать итог.</p> : <ul>
             <li>Нажми на жёлтый квартал, чтобы погасить его: ток побежит по дорогам к куполу и поднимет защиту.</li>
             <li>Пришельцы бьют по самому яркому кварталу. Мигает красным - успей погасить, и они промахнутся.</li>
             <li>Не гаси всё сразу: тогда они ударят по куполу. Оставь приманку.</li>
             <li>Темнота стоит денег и довольства. Хватило защиты - включай свет.</li>
-          </ul>
+          </ul>}
           <div class="row">
             <button class={holds ? '' : 'active'} onClick={() => colony({ type: 'battleStart' })}>Вести бой · 40 секунд</button>
             <button class={holds ? 'active' : ''} onClick={() => colony({ type: 'battleAuto' })}>{holds ? 'Отбить без меня' : 'Принять удар'}</button>

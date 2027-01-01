@@ -20,6 +20,12 @@ export function advice(v: ColonyView, h: AdviceCity): { text: string; go?: Advic
   if (strike && target && target.defense < strike.power) {
     const gap = strike.power - target.defense;
     const gun = v.hand.find((c) => c.id.startsWith('aa_') && c.affordable);
+    // Свободный отряд - самая дешёвая защита, если успеет дойти
+    const due = v.days - 1;
+    const coming = v.squads.filter((x) => x.to?.sector === strike.target).reduce((a, x) => a + x.power, 0);
+    const near = v.squads.filter((x) => x.reach[strike.target] <= due).sort((a, b) => b.power - a.power)[0];
+    if (coming < gap && near) return { text: `Отправь отряд ${near.name} на ${strike.code}: +${near.power} к защите. Выбери отряд, затем участок`, go: 'map' };
+    if (coming >= gap) return { text: `Отряд идёт на ${strike.code}: когда дойдёт, защиты хватит` };
     if (target.idle.some((x) => x.includes(': нет тока'))) return { text: `Батарея на ${strike.code} без тока: соедини её дорогой с электростанцией` };
     if (gun) return { text: `Поставь карту "${gun.name}" на ${strike.code} у дороги: не хватает ${gap} к защите` };
     if (v.canMobilize && h.money >= v.mobilizeCost && gap <= COLONY.mobilize.max - v.mobilized) return { text: `Участку ${strike.code} не хватает ${gap} к защите: добавь её за деньги кнопкой выше` };
@@ -36,7 +42,7 @@ export function advice(v: ColonyView, h: AdviceCity): { text: string; go?: Advic
   if (s.demand.C > 0 && spare.C < 3) return { text: 'Не хватает магазинов: разметь торговлю вплотную к дороге', go: 'zones' };
   if (s.demand.R > 0 && spare.R < 6) return { text: 'Люди хотят переехать: проведи улицу и разметь жильё с двух сторон', go: 'zones' };
   if (v.orders > 0) {
-    const weak = v.sectors.find((x) => x.owner === 'alien' && x.reachable && x.garrison <= v.squad);
+    const weak = v.sectors.find((x) => x.owner === 'alien' && x.reachable && !x.storming && x.garrison <= x.force.power);
     if (weak && h.money >= COLONY.assault.money) return { text: `Отряд сильнее гарнизона: возьми ${weak.code} штурмом`, go: 'map' };
     // Сначала опередить пришельцев, затем ценная земля
     const worth = (x: ColonyView['sectors'][number]) => (v.plan?.target === x.index ? 2 : 0) + (COLONY.sectors[x.kind].worth ?? 1);

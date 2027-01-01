@@ -18,7 +18,7 @@ export const SITE_NAME: Record<SiteKind, string> = {
 };
 
 /** Броневик: зелёный корпус на шести колёсах, башенка, жёлтая полоса и фара. */
-function apcGeometry(): THREE.BufferGeometry {
+export function apcGeometry(): THREE.BufferGeometry {
   const g = new GeoBuilder();
   const top = roadTop();
   g.box(0, top + 0.035, 0, 0.17, 0.09, 0.36, PALETTE.military, 0, 0x6d7a4f);

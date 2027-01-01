@@ -6,6 +6,9 @@ import type { Overlay } from '../render/sceneView';
 /** `b:<id>` - поставить здание из @avi/data. */
 export type Tool = 'inspect' | 'busStop' | 'road' | 'zoneR' | 'zoneC' | 'zoneI' | 'zoneA' | 'bulldoze' | 'expedition' | `b:${string}` | `c:${number}`;
 
+/** Выбранный отряд: следующий щелчок по своему участку отправит его туда. */
+export const selectedSquad = signal<number | null>(null);
+
 export interface RaidInfo {
   ufo: string;
   operation?: InvasionKind;

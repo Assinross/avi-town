@@ -523,7 +523,7 @@ export interface World {
   fx: Fx[];
 }
 
-export const SAVE_VERSION = 28;
+export const SAVE_VERSION = 29;
 
 /** Первый налёт - примерно через год (330-390 день): год на развитие города и накопление на первую ПВО. */
 export const RAID_FIRST_DAY = 330;
@@ -663,11 +663,12 @@ export function hashWorld(w: World): string {
   }
   if (w.colony) {
     const c = w.colony;
-    mix(c.flight); mix(c.orders); mix(c.squad); mix(c.data); mix(c.shield); mix(c.mobilized); mix(c.debtDay); mix(c.gloom);
+    mix(c.flight); mix(c.orders); mix(c.data); mix(c.shield); mix(c.mobilized); mix(c.debtDay); mix(c.gloom);
     if (c.battle) { mix(c.battle.t); mix(c.battle.charge); for (const b of c.battle.blocks) mix(b.use * 2 + (b.dark ? 1 : 0)); }
     for (const s of c.sectors) { mix(['none', 'human', 'alien'].indexOf(s.owner)); mix(s.hp); }
     for (const pile of [c.draw, c.discard, c.hand, c.policies, c.offer ?? []]) for (const card of pile) mix(card.uid * 2 + (card.plus ? 1 : 0));
-    if (c.plan) { mix(c.plan.target); mix(c.plan.power); }
+    if (c.plan) { mix(c.plan.target); mix(c.plan.power); for (const i of c.plan.route) mix(i); }
+    for (const s of c.squads) { mix(s.id); mix(s.power); mix(s.sector); if (s.march) { mix(s.march.t); mix(s.march.wait); mix(s.march.assault ? 1 : 0); for (const i of s.march.route) mix(i); } }
   }
   if (w.civic) {
     mix(w.civic.unhoused); mix(w.civic.campCenter); mix(w.civic.incomeLoss);

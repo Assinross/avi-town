@@ -4,6 +4,7 @@ export * from './campaign';
 export * from './colony';
 export * from './night';
 export * from './land';
+export * from './squads';
 export * from './invasion';
 export * from './military';
 export * from './scenario';

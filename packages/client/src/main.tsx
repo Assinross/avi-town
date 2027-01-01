@@ -27,9 +27,11 @@ import { pickMode } from './ui/ModePicker';
 import { mountDevStats, recordFrame } from './ui/DevStats';
 import { SITE_ICON, SITE_NAME } from './render/wastelandView';
 import { colonyView } from './ui/colonyView';
+import { sendSquad } from './ui/ColonyUi';
+import { coachSpot } from './ui/Coach';
 import { journalEvent } from './ui/journal';
 import { playBattleCue, playBattleEffects } from './ui/battleAudio';
-import { bunkerOpen, canUndo, card, closeCityPanels, clock, commandOpen, combat, drawer, flash, flightLeft, hoverInfo, hud, overlay, raiseAlert, researchOpen, scoutCount, selectedUnit, squadOpen, statsOpen, tool, type CitySummary, type CombatUnit, type TileCard, type Tool } from './ui/store';
+import { bunkerOpen, canUndo, card, closeCityPanels, clock, commandOpen, combat, drawer, flash, flightLeft, hoverInfo, hud, overlay, raiseAlert, researchOpen, scoutCount, selectedSquad, selectedUnit, squadOpen, statsOpen, tool, type CitySummary, type CombatUnit, type TileCard, type Tool } from './ui/store';
 
 const SAVE_KEY = 'avi-town.save';
 const saveKey = (mode: GameMode) => mode === 'ufo' ? SAVE_KEY : `${SAVE_KEY}.${mode}`;
@@ -68,7 +70,10 @@ const REASONS: Record<ReasonCode, string> = {
   not_adjacent: 'К участку нет прохода с твоей земли',
   hand_full: `В руке уже ${COLONY.handLimit} карт - сбрось лишнюю`,
   policy_full: `Действуют ${COLONY.policyLimit} закона - отмени один справа от руки`,
-  weak_squad: 'Отряд слабее гарнизона - нужны десантники',
+  weak_squad: 'Отряды слабее гарнизона - нужны десантники',
+  on_march: 'Отряд в пути - дождись, пока дойдёт',
+  no_way: 'Отряд не дойдёт: нет пути по твоей земле',
+  storming: 'Штурм этого участка уже идёт',
   no_data: 'Не хватает данных',
   no_strike: 'Сейчас нечему помешать: подходящий ход пришельцев не объявлен',
   mobilize_max: 'Мобилизация на пределе',
@@ -716,6 +721,12 @@ const terrainName = (terrain: keyof typeof TERRAIN) => world.colony ? LUNAR_NAME
 /** Щелчок указателем: в ночном бою гасит и зажигает квартал, иначе открывает карточку клетки. */
 function inspectAt(c: Cell) {
   const b = world.colony?.battle;
+  if (world.colony && !b) {
+    // Щелчок по отряду выбирает его, следующий - по своему участку - отправляет туда
+    const squad = view.squads.pick(c.x + 0.5, c.y + 0.5), sector = sectorAt(world, c.x, c.y);
+    if (squad !== null) { selectedSquad.value = selectedSquad.value === squad ? null : squad; card.value = null; return; }
+    if (sector >= 0 && sendSquad(colonyView(world)!, sector, (cmd) => run(cmd).ok)) return;
+  }
   if (!b) { card.value = describe(c); return; }
   // Дом выше своей клетки, поэтому берём и ближайший квартал в клетке от точки
   const idx = (dx: number, dy: number) => (c.y + dy) * world.size + c.x + dx;
@@ -1146,6 +1157,7 @@ window.addEventListener('keydown', (e) => {
     drawer.value = null;
     if (e.code === 'Escape') {
       commandOpen.value = false;
+      selectedSquad.value = null;
       card.value = null;
     }
   }
@@ -1299,6 +1311,7 @@ let drawAcc = 0;
 let lastInput = performance.now();
 for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown']) window.addEventListener(type, () => { lastInput = performance.now(); }, { passive: true, capture: true });
 
+const spotPos = new THREE.Vector3();
 function frame(now: number) {
   // Ограничение кадров: рисуем и считаем не чаще, чем допускает темп (drawHz).
   // Пропущенные кадры ничего не делают - GPU и процессор отдыхают, а накопившееся
@@ -1363,7 +1376,15 @@ function frame(now: number) {
 
   // Эффекты будут очищены рендером; до этого озвучиваем только важный тип с ограничением частоты.
   playBattleEffects(world.fx);
+  if (selectedSquad.value !== null && (world.colony?.offer || world.colony?.battle || !world.colony?.squads.some((s) => s.id === selectedSquad.value && !s.march))) selectedSquad.value = null;
+  view.selectedSquad = selectedSquad.value;
   view.render(rig.camera, dt);
+  const spot = world.colony?.battle ? hud.value?.colony?.battle?.spot : null;
+  if (spot) {
+    spotPos.set(spot.x, 0.3, spot.z).project(rig.camera);
+    const x = Math.round((spotPos.x + 1) * window.innerWidth / 2), y = Math.round((1 - spotPos.y) * window.innerHeight / 2);
+    if (coachSpot.value?.x !== x || coachSpot.value?.y !== y) coachSpot.value = { x, y };
+  } else if (coachSpot.value) coachSpot.value = null;
   // В шапке - время суток словом: смена дня и ночи только картинка, часы бы спорили с датой
   const time = PHASE_NAME[phaseAt(view.cycle.hour)];
   if (clock.value !== time) clock.value = time;

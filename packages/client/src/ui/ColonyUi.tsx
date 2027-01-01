@@ -4,7 +4,7 @@ import { CARD_BY_ID, COLONY } from '@avi/data';
 import { landAt } from '@avi/sim';
 import { advice, type AdviceGo } from './advice';
 import type { ColonyCommand } from '@avi/sim';
-import { card as tileCard, drawer, flightLeft, hud, tool } from './store';
+import { card as tileCard, drawer, flash, flightLeft, hud, selectedSquad, tool } from './store';
 import type { CardView, ColonyView, SectorView } from './colonyView';
 
 export interface ColonyActions {
@@ -21,6 +21,7 @@ const picked = signal<number | null>(null);
 const opened = signal<number | null>(null);
 /** Карта участков свёрнута до счёта и хода пришельцев: на телефоне она закрывает город. */
 const folded = signal(window.innerWidth <= 700);
+export const openLandMap = () => { folded.value = false; };
 /** Груз свёрнут, чтобы посмотреть на карту города. */
 const offerHidden = signal(false);
 
@@ -96,7 +97,8 @@ function SectorInfo({ s, v, actions }: { s: SectorView; v: ColonyView; actions: 
   const def = COLONY.sectors[s.kind];
   const h = hud.value!;
   const why = v.offer ? 'Сначала разбери груз' : !s.reachable ? 'Нет прохода с твоей земли' : v.orders < 1 ? 'Приказ этого рейса уже отдан' : null;
-  const squadWhy = v.squad < s.garrison ? `Отряд ${v.squad}, гарнизон ${s.garrison}` : null;
+  const squadWhy = s.storming ? 'Штурм уже идёт' : s.force.power < s.garrison ? `Сила отрядов ${s.force.power}, гарнизон ${s.garrison}. Новые отряды дают карты "Десантники"` : null;
+  const helpers = v.squads.filter((x) => s.index in x.reach);
   const price = s.owner === 'none' ? v.claimCost : COLONY.assault.money;
   const poor = h.money < price ? 'Не хватает денег' : null;
   return (
@@ -109,10 +111,45 @@ function SectorInfo({ s, v, actions }: { s: SectorView; v: ColonyView; actions: 
         {s.idle.map((x) => <span class="warn">{x}</span>)}
         <span>Прочность {'■'.repeat(s.hp)}{'□'.repeat(Math.max(0, s.maxHp - s.hp))}</span>
       </>}
+      {s.owner === 'human' && helpers.map((x) => (
+        <button onClick={() => { if (actions.colony({ type: 'moveSquad', squad: x.id, sector: s.index })) selectedSquad.value = null; }}>🪖 Привести {x.name} из {x.code} · +{x.power}, {days(x.reach[s.index])}</button>
+      ))}
+      {s.owner === 'alien' && !squadWhy && <span class="muted">Пойдут: {s.force.names.join(', ')}. Сила {s.force.power} против {s.garrison}, потеряют {COLONY.assault.squadLoss}</span>}
       {s.owner !== 'human' && def.cards.length > 0 && <span class="muted">Добавит в колоду: {def.cards.map((id) => CARD_NAMES[id]).join(', ')}</span>}
       {s.owner === 'none' && <button disabled={!!(why ?? poor)} onClick={() => actions.colony({ type: 'claimSector', sector: s.index })}>🚩 Занять · {fmt(price)} ¢</button>}
-      {s.owner === 'alien' && <button disabled={!!(why ?? squadWhy ?? poor)} onClick={() => actions.colony({ type: 'assaultSector', sector: s.index })}>⚔ Штурм · {fmt(price)} ¢, отряд -{COLONY.assault.squadLoss}</button>}
+      {s.owner === 'alien' && <button disabled={!!(why ?? squadWhy ?? poor)} onClick={() => actions.colony({ type: 'assaultSector', sector: s.index })}>⚔ Штурм · {fmt(price)} ¢</button>}
       {s.owner !== 'human' && (why ?? (s.owner === 'alien' ? squadWhy : null) ?? poor) && <span class="warn">{why ?? (s.owner === 'alien' ? squadWhy : null) ?? poor}</span>}
+    </div>
+  );
+}
+
+const days = (n: number) => `${n.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} дн.`;
+
+/** Отправить выбранный отряд на участок; false - отряд не выбран или участок не свой. */
+export function sendSquad(v: ColonyView, sector: number, order: (cmd: ColonyCommand) => boolean): boolean {
+  const squad = v.squads.find((x) => x.id === selectedSquad.value);
+  if (!squad || v.sectors[sector]?.owner !== 'human' || squad.sector === sector) return false;
+  if (order({ type: 'moveSquad', squad: squad.id, sector })) {
+    flash(`${squad.name} идёт на ${v.sectors[sector].code}`);
+    selectedSquad.value = null;
+  }
+  return true;
+}
+
+/** Отряды: выбрал отряд, потом участок. */
+function Squads({ v }: { v: ColonyView }) {
+  const sel = v.squads.find((x) => x.id === selectedSquad.value);
+  return (
+    <div class="troops">
+      <div class="troop-row">
+        {v.squads.map((s) => (
+          <button key={s.id} class={`troop ${s.id === sel?.id ? 'sel' : ''} ${s.to ? 'go' : ''}`} disabled={!!s.to}
+            title={s.to ? `${s.name} в пути, будет через ${days(s.to.days)}` : `${s.name}: сила ${s.power}, даёт +${s.power} к защите участка ${s.code}`}
+            onClick={() => (selectedSquad.value = s.id === sel?.id ? null : s.id)}>🪖 {s.name} {s.power} · {s.to ? `${s.to.assault ? '⚔' : '→'} ${s.to.code}` : s.code}</button>
+        ))}
+        {!v.squads.length && <span class="muted">Отрядов нет. Их дают карты "Десантники"</span>}
+      </div>
+      {sel && <span class="order-left">Нажми свой участок - {sel.name} пойдёт туда. На зелёный - откроется штурм</span>}
     </div>
   );
 }
@@ -147,7 +184,12 @@ function landPaths(land: string, size: number) {
 /** Карта участков: настоящая форма земли, между участками - горы и проходы. */
 function LandMap({ v, actions }: { v: ColonyView; actions: ColonyActions }) {
   const { paths, borders } = landPaths(v.land, v.size);
-  const pick = (i: number) => { picked.value = picked.value === i ? null : i; actions.focusSector(i); };
+  const pick = (i: number) => {
+    if (sendSquad(v, i, actions.colony)) { picked.value = i; return; }
+    picked.value = picked.value === i ? null : i;
+    actions.focusSector(i);
+  };
+  const mid = (i: number) => `${(v.centers[i] % v.size) + 0.5},${Math.floor(v.centers[i] / v.size) + 0.5}`;
   const order = [...v.sectors].sort((a, b) => Number(picked.value === a.index) - Number(picked.value === b.index));
   return (
     <svg class="landmap" viewBox={`0 0 ${v.size} ${v.size}`}>
@@ -161,11 +203,13 @@ function LandMap({ v, actions }: { v: ColonyView; actions: ColonyActions }) {
             <title>{`${s.code}: ${def.name}. ${def.bonus}`}</title>
             <path d={paths[s.index]} />
             <text x={x} y={y}>{def.icon}{def.worth ? '★' : ''}</text>
-            <text class="num" x={x} y={y + 4.6}>{s.owner === 'human' ? `🛡${s.defense}` : s.owner === 'alien' ? `⚔${s.garrison}` : s.code}</text>
+            <text class="num" x={x} y={y + 4.6}>{s.owner === 'human' ? `🛡${s.defense}${v.squads.some((x) => x.sector === s.index && !x.to) ? '🪖' : ''}` : s.owner === 'alien' ? `⚔${s.garrison}` : s.code}</text>
           </g>
         );
       })}
       <path class="borders" d={borders} />
+      {v.plan && v.plan.route.length > 1 && <polyline class={`way ${v.plan.kind}`} points={v.plan.route.map(mid).join(' ')} />}
+      {v.squads.map((s) => s.to && <polyline key={s.id} class="way ours" points={`${mid(s.sector)} ${mid(s.to.sector)}`} />)}
     </svg>
   );
 }
@@ -180,7 +224,7 @@ export function ColonyPanel({ actions }: { actions: ColonyActions }) {
       <div class="colony-head">
         <button class="fold" onClick={() => (folded.value = !folded.value)} title={folded.value ? 'Показать карту участков' : 'Свернуть карту участков'}>{folded.value ? '▸' : '▾'} Рейс {v.flight}/{COLONY.flights}</button>
         <span title={`Счёт земли: участок - 1, ценный со звездой - 2. ${COLONY.winScore} - победа сразу. После последнего рейса побеждает тот, у кого больше`}>🧑‍🚀 {v.mine} : {v.theirs} 👾</span>
-        <span title="Сила отряда: нужна не меньше гарнизона для штурма">🪖 {v.squad}</span>
+        <span title="Общая сила отрядов. Для штурма нужна не меньше гарнизона">🪖 {v.squad}</span>
         <span title={`Данные: ${COLONY.upgradeData} - улучшить карту в руке, ${COLONY.rerollData} - новый набор груза`}>🧬 {v.data}</span>
       </div>
       <FlightBar v={v} />
@@ -188,6 +232,7 @@ export function ColonyPanel({ actions }: { actions: ColonyActions }) {
       <Advice v={v} actions={actions} />
       {!folded.value && <>
       <LandMap v={v} actions={actions} />
+      <Squads v={v} />
       {sel ? <SectorInfo s={sel} v={v} actions={actions} />
         : <span class={v.orders ? 'order-left' : 'muted'}>{v.orders ? `Приказов: ${v.orders}. Нажми светлый участок, к нему есть проход: свободный можно занять, зелёный - взять штурмом` : `Приказ отдан. Новый рейс через ${v.days} дн.`}</span>}
       <span class="muted">Земля: +{fmt(v.landIncome)} ¢ в день, содержание {fmt(v.landUpkeep)} ¢</span>

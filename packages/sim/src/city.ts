@@ -16,6 +16,7 @@ import { openingDay } from './opening';
 import { expireDisruptions, isDisrupted } from './invasion';
 import { doctrineBonus, militaryDay } from './military';
 import { syncTransit } from './transit';
+import { squadsTick } from './squads';
 import { fightTick } from './fight';
 import { nextInt } from './rng';
 import { recoveryDay } from './recovery';
@@ -76,6 +77,7 @@ export function step(w: World, ticks: number): number {
       if (w.band) bandTick(w);
       if (w.fight) fightTick(w);
     }
+    if (w.colony) squadsTick(w);
     // Конец кампании или тактический бой останавливает дальнейшие тики кадра.
     if (w.mission || w.over || w.colony?.offer || w.colony?.battle) return days;
     if (w.tick % TICKS_PER_DAY === 0) {

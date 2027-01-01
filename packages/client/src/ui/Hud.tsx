@@ -2,7 +2,8 @@ import { BUILDINGS, COLONY, ECONOMY, SQUAD, TACTICS, TECHS, t, techDesc, techNam
 import { buildDaysOf, DAYS_PER_WEEK, INVASION_LABELS, PRICES, ZONE_BUILD_DAYS, type MilitaryDoctrine, type MilitaryRecipe, type SoldierKit, type SoldierRole, type SquadStance } from '@avi/sim';
 import { TransitPanel } from './TransitPanel';
 import { BattleHud } from './BattleUi';
-import { ColonyHand, ColonyOffer, ColonyOver, ColonyPanel, type ColonyActions } from './ColonyUi';
+import { Coach, coachOn, restartCoach, setCoach } from './Coach';
+import { ColonyHand, ColonyOffer, ColonyOver, ColonyPanel, openLandMap, type ColonyActions } from './ColonyUi';
 import { MilitaryPanel } from './MilitaryPanel';
 import { CommandCenter, openCommandCenter } from './CommandCenter';
 import { CampaignGameOver, CampaignPanel } from './CampaignUi';
@@ -514,6 +515,16 @@ function SettingsPanel({ actions }: { actions: HudActions }) {
           <small>{hint}</small>
         </button>
       ))}
+      {hud.value?.colony && <>
+        <button class={`qopt ${coachOn() ? 'active' : ''}`} onClick={() => setCoach(!coachOn())}>
+          <b>🎓 Обучение: {coachOn() ? 'включено' : 'выключено'}</b>
+          <small>при первой встрече с событием игра остановится и объяснит, что нажать</small>
+        </button>
+        <button class="qopt" onClick={() => { restartCoach(); settingsOpen.value = false; flash('Обучение начнётся заново'); }}>
+          <b>↺ Показать обучение заново</b>
+          <small>все подсказки появятся ещё раз</small>
+        </button>
+      </>}
       <div class="muted">Плотность машин и огней города применяется полностью после перезагрузки страницы.</div>
     </div>
   );
@@ -1145,6 +1156,7 @@ export function Hud({ actions }: { actions: HudActions }) {
   return (
     <>
       <HudBody actions={actions} />
+      {hud.value?.colony && <Coach setSpeed={actions.setSpeed} openMap={openLandMap} />}
       <Tip />
     </>
   );

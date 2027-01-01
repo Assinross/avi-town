@@ -195,6 +195,14 @@ const MIGRATIONS: Record<number, (w: Raw) => Raw> = { 2: migrate2to3, 3: migrate
   26: (w: Raw) => ({ ...w, colony: w.colony ? { ...w.colony, battle: null, gloom: 0 } : null }),
   // Участки своей формы: старая партия доигрывается на квадратах.
   27: (w: Raw) => ({ ...w, colony: w.colony ? { ...w.colony, ...squareLand(w.size) } : null }),
+  // Отряды на карте: прежняя сила делится на отряды по два бойца в космопорте.
+  28: (w: Raw) => {
+    const c = w.colony;
+    if (!c) return w;
+    const { squad = 0, ...rest } = c, squads = [], home = c.sectors.findIndex((s: Raw) => s.kind === 'home');
+    for (let left = squad; left > 0; left -= 2) squads.push({ id: squads.length + 1, power: Math.min(2, left), sector: home, march: null });
+    return { ...w, colony: { ...rest, squads, nextSquad: squads.length + 1, plan: c.plan ? { ...c.plan, route: [c.plan.target] } : null } };
+  },
   24: (w: Raw) => { for (const t of w.tiles) t.road = 0; return w; },
 };
 
