@@ -43,3 +43,19 @@ export function moonSite(g: GeoBuilder, o: Frame, su: number, sf: number, progre
   k.round(e - 0.1, y, sf / 2 - 0.13, [[0.045, 0], [0.045, 0.1], [0, 0.11]], C.shell, 8);
   for (const a of [-1, 1]) k.box(a * (su / 2 - 0.05), y, -sf / 2 + 0.06, 0.03, 0.09, 0.03, C.orange);
 }
+
+/** Разборка перед стройкой побольше: от старого купола осталось кольцо с рёбрами, панели сложены стопками, луноход увозит детали. */
+export function moonDismantle(g: GeoBuilder, o: Frame, su: number, sf: number, seed: number) {
+  const k = moonKit(g, o, 0, 0, 0), big = Math.min(su, sf);
+  const y = k.plate(su - 0.06, sf - 0.06, 0, 0, C.pad), r = Math.min(0.34, big * 0.33), u = -su / 2 + r + 0.12, turn = seed * 1.7;
+  k.round(u, y, 0, [[r + 0.03, 0], [r + 0.03, 0.06], [r - 0.03, 0.06], [r - 0.03, 0.01], [0, 0.01]], [C.shell, C.orange, C.grey, C.padDark], 14, true);
+  for (let i = 0; i < 6; i++) {
+    const a = turn + i * 1.05, h = i % 2 ? 0.1 : 0.2;
+    k.strut(u + Math.sin(a) * r, y + 0.05, Math.cos(a) * r, u + Math.sin(a) * r * 0.82, y + 0.05 + h, Math.cos(a) * r * 0.82, 0.02, C.steel);
+  }
+  const free = su / 2 - 0.16;
+  for (let i = 0; i < 3; i++) k.box(free, y + i * 0.03, -sf / 2 + 0.2, 0.2, 0.025, 0.16, i % 2 ? C.grey : C.shell, i % 2 ? undefined : C.solar);
+  k.container(free - 0.02, y, sf / 2 - 0.15, C.teal, 'u', 0.2);
+  k.rover(su > 1.2 ? 0.12 : 0.02, y, sf / 2 - 0.2, turn, C.yellow);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(a * (su / 2 - 0.05), y, b * (sf / 2 - 0.05), 0.03, 0.09, 0.03, C.orange);
+}

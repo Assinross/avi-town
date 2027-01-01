@@ -12,7 +12,7 @@ import { addStreet, roundTree } from './streets';
 import { parkingCells } from './parking';
 import type { Frame } from './buildings/parts';
 import { brickHouse, brickWorkshop, clinicBuilding, cottageHouse, departmentStore, detailedBuildings, factoryHall, labBuilding, mineHead, outpostHangar, powerPlant, pumpStation, radarStation, schoolBuilding, shopFront, shopHouse, twoStoreyHouse, warehouse, xcomWorkshop } from './buildings';
-import { academy, alienGrowth, alienHive, alienSpire, BIOMASS, hospital, iceWorks, moonArcade, moonCrater, moonFarm, moonHome, moonHouse, moonIndustry, moonLab, moonMall, moonMine, moonPeak, moonRadar, moonRocks, moonShop, moonSite, moonTower, moonWorkshop, outpostBase, reactor, repairBase, roverDepot, spaceport, turretBase } from './moon';
+import { academy, alienGrowth, alienHive, alienSpire, BIOMASS, hospital, iceWorks, moonArcade, moonCrater, moonDismantle, moonFarm, moonHome, moonHouse, moonIndustry, moonLab, moonMall, moonMine, moonPeak, moonRadar, moonRocks, moonShop, moonSite, moonTower, moonWorkshop, outpostBase, reactor, repairBase, roverDepot, spaceport, turretBase } from './moon';
 import { apartmentYard } from './yards/apartment';
 import { farmTractor } from './yards/farm';
 import { houseYard, shopPlaza } from './yards/lots';
@@ -471,6 +471,7 @@ function addLot(g: GeoBuilder, w: World, root: number) {
   const v = t.variant;
   const { s } = c;
   const cx = c.x, cz = c.y;
+  if (demolishing(t) && w.colony) return moonDismantle(g, oriented(cx, cz, FACE_OF_DIR[s.dir]), s.w, s.d, v);
   if (demolishing(t)) return addDemolition(g, oriented(cx, cz, FACE_OF_DIR[s.dir]), s.w, s.d, v);
   if (t.build > 0 && w.colony) return moonSite(g, oriented(cx, cz, FACE_OF_DIR[s.dir]), s.w, s.d, 1 - t.build / ZONE_BUILD_DAYS[t.level], v);
   if (t.build > 0) return addSite(g, Math.min(s.w, s.d), 1 - t.build / ZONE_BUILD_DAYS[t.level], t.level + 1, v, cx, cz);
