@@ -42,7 +42,7 @@ export function BattleHud({ colony, setSpeed }: { colony: (cmd: ColonyCommand) =
         <span style={{ width: `${Math.min(100, (b.exact / top) * 100)}%` }} />
         <i style={{ left: `${Math.min(99, (b.power / top) * 100)}%` }} />
       </div>
-      <div class="battle-line"><span>Защита <b>{b.defense}</b> из нужных <b>{b.power}</b>{b.charge > 0 && ` · ток +${b.charge.toFixed(1).replace('.', ',')}`}</span><span>{!holds ? 'Гаси кварталы' : b.aim === 'lit' ? 'Выдержит - спасай дома' : b.dark ? 'Выдержит - включай свет' : 'Выдержит'}</span></div>
+      <div class="battle-line"><span>Защита <b>{b.charge ? (Math.floor(b.exact * 10) / 10).toFixed(1).replace('.', ',') : b.defense}</b> из <b>{b.power}</b></span><span>{!holds ? 'Гаси кварталы' : b.aim === 'lit' ? 'Выдержит - спасай дома' : b.dark ? 'Выдержит - включай свет' : 'Выдержит'}</span></div>
       <div class="battle-line muted"><span>Темнота: -{fmt(b.money)} ¢, довольство -{b.gloom}</span><span>Погашено {b.dark} из {b.blocks}</span></div>
       {b.aim && <div class="battle-aim">{b.aim === 'dome' ? '🎯 Целятся в купол: всё погашено. Зажги приманку к следующему выстрелу' : b.aim === 'safe' ? '🎯 Квартал погашен - промахнутся' : '🎯 Целятся в яркий квартал - погаси красный'}</div>}
       <div class="row">

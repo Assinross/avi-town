@@ -55,6 +55,13 @@ export function advice(v: ColonyView, h: AdviceCity): { text: string; go?: Advic
   const play = v.hand.find((c) => c.affordable && (c.kind === 'policy' ? v.policies.length < COLONY.policyLimit
     : c.kind === 'order' ? !['shield', 'decoy', 'loan'].includes(c.id) && !(c.id === 'scouts' && v.orders > 0) : false));
   if (play) return { text: `Разыграй карту "${play.name}" внизу: денег хватает` };
+  // Земля важнее зданий: советуем строить, когда хватает и на следующий участок. Шахте нужна руда, место выбирает игрок
+  const built = v.hand.find((c) => c.kind === 'building' && c.id !== 'mine' && c.affordable && h.money >= c.money + RESERVE + v.claimCost);
+  if (built?.id.startsWith('aa_')) {
+    // Батарея нужна там, где рядом пришельцы, а защиты меньше всего
+    const edge = v.sectors.filter((x) => x.owner === 'human' && x.passes.some((p) => v.sectors.some((y) => y.code === p && y.owner === 'alien'))).sort((a, b) => a.defense - b.defense)[0];
+    if (edge) return { text: `Поставь карту "${built.name}" на ${edge.code}: рядом пришельцы, а защиты там всего ${edge.defense}` };
+  } else if (built) return { text: `Построй "${built.name}" из карты внизу: денег хватает, улица проложится сама` };
   const raw = v.hand.find((c) => !c.plus);
   if (raw && v.data >= COLONY.upgradeData + COLONY.extraData) return { text: `Данных накопилось ${v.data}: нажми карту "${raw.name}" внизу и улучши её - станет дешевле и сильнее` };
   if (h.speed === 0) return { text: 'Запусти время: город будет расти до следующего груза', go: 'start' };

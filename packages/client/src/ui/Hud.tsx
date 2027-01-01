@@ -360,7 +360,9 @@ function Toolbar({ actions }: { actions: HudActions }) {
   const h = hud.value;
   if (!h) return null;
   // В колонии без карт доступна только основа: остальное прилетает с грузом
-  const groups = h.colony ? GROUPS.filter((g) => ['inspect', 'road', 'zones', 'infra', 'bulldoze'].includes(g.id)) : h.civic ? GROUPS.filter((g) => g.id !== 'xcom' && g.id !== 'defense') : GROUPS;
+  const groups = h.colony ? GROUPS.filter((g) => ['inspect', 'road', 'zones', 'infra', 'bulldoze'].includes(g.id))
+    // Шахта на Луне приходит картой, в меню её нет
+    .map((g) => (g.id === 'infra' ? { ...g, label: 'Ток и вода', tip: 'Станции отдают ток и воду в сеть дорог' } : g)) : h.civic ? GROUPS.filter((g) => g.id !== 'xcom' && g.id !== 'defense') : GROUPS;
   const active = groupOf(tool.value);
   const current = active.tools.find((x) => x.id === tool.value) ?? active.tools[0];
   const placing = h.colony?.hand.find((c) => tool.value === `c:${c.uid}`);
